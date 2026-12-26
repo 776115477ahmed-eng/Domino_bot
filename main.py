@@ -22,18 +22,34 @@ def run_web():
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [[InlineKeyboardButton("🎲 إنشاء غرفة", callback_data="create")]]
     await update.message.reply_text(
-        "أهلاً بك في بوت الدومينو 🎲\nاضغط إنشاء غرفة وارسل الكود لأصدقائك",
+        "أهلاً بك في بوت الدومينو 🎲",
         reply_markup=InlineKeyboardMarkup(keyboard)
     )
 
 async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
+
     if query.data == "create":
-        code = "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
-        rooms[code] = [query.from_user.id]
+        keyboard = [[
+            InlineKeyboardButton("2 لاعبين", callback_data="max_2"),
+            InlineKeyboardButton("3 لاعبين", callback_data="max_3"),
+            InlineKeyboardButton("4 لاعبين", callback_data="max_4"),
+        ]]
         await query.edit_message_text(
-            f"تم إنشاء الغرفة ✅\n\nكود الغرفة: {code}\nاللاعبين: 1/4\n\nارسل الكود لأصدقائك، وخليهم يكتبون في البوت:\n/join {code}"
+            "كم عدد اللاعبين في الغرفة؟",
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+
+    elif query.data.startswith("max_"):
+        max_players = int(query.data.split("_")[1])
+        code = "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
+        rooms[code] = {"players": [query.from_user.id], "max": max_players}
+        await query.edit_message_text(
+            f"تم إنشاء غرفة {max_players} لاعبين ✅\n\n"
+            f"كود الغرفة: {code}\n"
+            f"اللاعبين: 1/{max_players}\n\n"
+            f"ارسل الكود لأصدقائك، وخليهم يكتبون في البوت:\n/join {code}"
         )
 
 async def join(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -41,12 +57,22 @@ async def join(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("اكتب كود الغرفة، مثال:\n/join A1B2")
         return
     code = context.args[0].upper()
-    if code not in rooms:
+    room = rooms.get(code)
+    if not room:
         await update.message.reply_text("الكود غلط أو الغرفة انتهت ❌")
         return
-    if update.effective_user.id not in rooms[code]:
-        rooms[code].append(update.effective_user.id)
-    await update.message.reply_text(f"دخلت الغرفة {code} ✅\nاللاعبين الآن: {len(rooms[code])}/4")
+    if update.effective_user.id in room["players"]:
+        await update.message.reply_text("أنت داخل الغرفة أصلاً ✅")
+        return
+    if len(room["players"]) >= room["max"]:
+        await update.message.reply_text("الغرفة مليانة ❌")
+        return
+    room["players"].append(update.effective_user.id)
+    count = len(room["players"])
+    if count == room["max"]:
+        await update.message.reply_text(f"اكتملت الغرفة ✅\nاللاعبين: {count}/{room['max']}\nجاهزين نبدأ اللعب 🎲")
+    else:
+        await update.message.reply_text(f"دخلت الغرفة {code} ✅\nاللاعبين الآن: {count}/{room['max']}")
 
 if __name__ == "__main__":
     threading.Thread(target=run_web, daemon=True).start()
