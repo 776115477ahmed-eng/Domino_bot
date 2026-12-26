@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;font-family:sans-serif;background:#0a3d2e;color:#fff;text-align:center}
+#status{padding:12px;font-size:18px;font-weight:bold}
+#board{display:flex;gap:4px;overflow-x:auto;padding:16px 8px;background:#0d5c44;min-height:70px;align-items:center}
+.tile{background:#fff;color:#111;border-radius:8px;min-width:34px;padding:6px 0;font-size:20px;font-weight:bold;box-shadow:0 2px 4px #0006}
+.tile span{display:block}
+.tile span:first-child{border-bottom:2px solid #111}
+#hand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:14px}
+.hand-tile{cursor:pointer;border:3px solid transparent}
+.hand-tile.playable{border-color:#ffd54f}
+button{background:#ffd54f;border:0;border-radius:10px;padding:12px 20px;font-size:17px;font-weight:bold;margin:6px}
+#side{display:none}
+</style>
+</head>
+<body>
+<div id="status">جاري التحميل...</div>
+<div id="board"></div>
+<div id="side">
+<p>تلعب على أي طرف؟</p>
+<button onclick="playTile('left')">الطرف الأيسر</button>
+<button onclick="playTile('right')">الطرف الأيمن</button>
+</div>
+<button id="draw" onclick="drawTile()">اسحب حجر</button>
+<h3>أحجارك</h3>
+<div id="hand"></div>
+
+<script>
+const tg = window.Telegram.WebApp;
+tg.expand();
+const params = new URLSearchParams(location.search);
+const room = params.get('room');
+const user = tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : prompt('اكتب رقمك للتجربة');
+let selected = null;
+let state = null;
+
+function tileHtml(t, cls, onclick){
+  return `<div class="tile ${cls||''}" ${onclick?`onclick="${onclick}"`:''}><span>${t[0]}</span><span>${t[1]}</span></div>`;
+}
+
+async function load(){
+  const r = await fetch(`/api/state?room=${room}&user=${user}`);
+  state = await r.json();
+  if(state.error){ document.getElementById('status').textContent = state.error; return; }
+  document.getElementById('status').textContent = state.message;
+  document.getElementById('board').innerHTML =
+    state.board.length ? state.board.map(t=>tileHtml(t)).join('') : 'الطاولة فاضية، العب أول حجر';
+  document.getElementById('hand').innerHTML =
+    state.hand.map((t,i)=>tileHtml(t, state.playable.includes(i)?'playable':'', `choose(${i})`)).join('');
+  document.getElementById('draw').style.display = state.my_turn && !state.winner ? 'inline-block' : 'none';
+}
+
+function choose(i){
+  if(!state.my_turn) return alert('مو دورك');
+  if(!state.playable.includes(i)) return alert('هذا الحجر ما يناسب الطرفين');
+  selected = state.hand[i];
+  if(state.board.length && selected.includes(state.left) && selected.includes(state.right) && state.left !== state.right){
+    document.getElementById('side').style.display='block';
+  } else {
+    playTile(state.board.length && selected.includes(state.left) && !selected.includes(state.right) ? 'left' : 'right');
+  }
+}
+
+async function playTile(side){
+  document.getElementById('side').style.display='none';
+  await fetch('/api/play',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({room:room,user:user,tile:selected,side:side})});
+  load();
+}
+
+async function drawTile(){
+  await fetch('/api/draw',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({room:room,user:user})});
+  load();
+}
+
+load();
+setInterval(load, 2000);
+</script>
+</body>
+</html>
