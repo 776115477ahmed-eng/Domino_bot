@@ -1,231 +1,291 @@
-import os
-import random
-import string
-import threading
-import time
-from flask import Flask, request, jsonify, send_from_directory
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-from telegram.ext import Application, CommandHandler, ContextTypes
+import os, time, random, string, json, urllib.request
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 
-TOKEN = os.environ["BOT_TOKEN"]
-BOT_USERNAME = "Domin_osbot"
-GAME_URL = "https://dominobot-production.up.railway.app/game"
+app = FastAPI()
+TOKEN = os.getenv("BOT_TOKEN", "")
+DOMAIN = os.getenv("DOMAIN", "https://dominobot-production.up.railway.app").rstrip("/")
 rooms = {}
-web = Flask(__name__)
 
-@web.route("/")
-def home():
-    return "Domino bot is running"
-
-@web.route("/game")
-def game():
-    return send_from_directory("static", "game.html")
+def all_tiles():
+    return [[a, b] for a in range(7) for b in range(a, 7)]
 
 def new_code():
     while True:
-        code = "".join(random.choices(string.ascii_uppercase + string.digits, k=5))
-        if code not in rooms:
-            return code
+        c = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+        if c not in rooms:
+            return c
 
-def add_player(room, user_id, name):
-    if user_id not in room["players"] and len(room["players"]) < 4 and not room["started"]:
-        room["players"].append(user_id)
-        room["names"][user_id] = name or "لاعب"
+def deal(r, first=False, starter=None):
+    while True:
+        tiles = all_tiles()
+        random.shuffle(tiles)
+        n = len(r["players"])
+        hands = [tiles[i*7:(i+1)*7] for i in range(n)]
+        boneyard = tiles[n*7:]
+        if first:
+            # ضمان الشيش عند لاعب، مو في الاحتياطي
+            holder = next((i for i, h in enumerate(hands) if [6, 6] in h), None)
+            if holder is None:
+                continue
+            r["turn"] = holder
+        else:
+            r["turn"] = starter
+        break
+    r["hands"] = hands
+    r["boneyard"] = boneyard
+    r["board"] = []
+    r["ends"] = [None, None]
+    r["first_move"] = first
+    r["passes"] = 0
+    r["round_over"] = False
+    r["message"] = ""
+    r["deadline"] = time.time() + 30
 
-def next_turn(room):
-    room["turn"] = (room["turn"] + 1) % len(room["players"])
-    room["turn_started"] = time.time()
+def sync_scores(r):
+    if len(r["players"]) == 4:
+        for i, p in enumerate(r["players"]):
+            p["score"] = r["team_scores"][i % 2]
+            p["team"] = i % 2
+    else:
+        for i, p in enumerate(r["players"]):
+            p["team"] = i
 
-def start_game(room):
-    tiles = [(i, j) for i in range(7) for j in range(i, 7)]
-    random.shuffle(tiles)
-    count = 9 if len(room["players"]) == 3 else 7
-    room["hands"] = {pid: [tiles.pop() for _ in range(count)] for pid in room["players"]}
-    room["leftover_white"] = len(room["players"]) == 3
-    room["boneyard"] = [] if len(room["players"]) == 3 else tiles
-    room["board"] = []
-    room["left"] = None
-    room["right"] = None
-    room["turn"] = 0
-    room["winner"] = None
-    room["started"] = True
-    room["turn_started"] = time.time()
+def end_round(r, winner, blocked=False):
+    sums = [sum(a + b for a, b in h) for h in r["hands"]]
+    points = sum(s for i, s in enumerate(sums) if i != winner)
+    if blocked:
+        points = max(0, points - sums[winner])
+    if len(r["players"]) == 4:
+        r["team_scores"][winner % 2] += points
+    else:
+        r["players"][winner]["score"] += points
+    sync_scores(r)
+    name = r["players"][winner]["name"]
+    r["message"] = f"فاز {name} بالجولة وخذا {points} نقطة"
+    r["next_starter"] = winner
+    r["round_over"] = True
+    r["next_at"] = time.time() + 5
+    # الفوز بالمباراة عند 100
+    if len(r["players"]) == 4:
+        for t in range(2):
+            if r["team_scores"][t] >= 100:
+                names = " و ".join(p["name"] for i, p in enumerate(r["players"]) if i % 2 == t)
+                r["match_winner"] = f"الفريق الفائز: {names}"
+    else:
+        for p in r["players"]:
+            if p["score"] >= 100:
+                r["match_winner"] = f"الفائز: {p['name']}"
 
-def check_timeout(room):
-    if not room["started"] or room["winner"]:
+def advance(r):
+    r["turn"] = (r["turn"] + 1) % len(r["players"])
+    r["deadline"] = time.time() + 30
+
+def playable(r, tile):
+    if not r["board"]:
+        return (tile == [6, 6]) if r["first_move"] else True
+    return r["ends"][0] in tile or r["ends"][1] in tile
+
+def do_play(r, idx, tile, side):
+    r["hands"][idx].remove(tile)
+    a, b = tile
+    if not r["board"]:
+        r["board"] = [[a, b]]
+        r["ends"] = [a, b]
+    elif side == "L":
+        other = b if a == r["ends"][0] else a
+        r["board"].insert(0, [other, r["ends"][0]])
+        r["ends"][0] = other
+    else:
+        other = b if a == r["ends"][1] else a
+        r["board"].append([r["ends"][1], other])
+        r["ends"][1] = other
+    r["first_move"] = False
+    r["passes"] = 0
+    if not r["hands"][idx]:
+        end_round(r, idx)
+    else:
+        advance(r)
+
+def do_draw_or_pass(r, idx):
+    if r["boneyard"]:
+        r["hands"][idx].append(r["boneyard"].pop())
+        r["deadline"] = time.time() + 30
+        return "draw"
+    r["passes"] += 1
+    if r["passes"] >= len(r["players"]):
+        sums = [sum(a + b for a, b in h) for h in r["hands"]]
+        end_round(r, sums.index(min(sums)), blocked=True)
+    else:
+        advance(r)
+    return "pass"
+
+def check_timers(r):
+    if not r.get("started") or r.get("match_winner"):
         return
-    if time.time() - room["turn_started"] <= 10:
+    if r.get("round_over") and time.time() >= r.get("next_at", 0):
+        r["round"] += 1
+        deal(r, first=False, starter=r["next_starter"])
         return
-    current = room["players"][room["turn"]]
-    if len(room["players"]) == 2 and room["boneyard"]:
-        room["hands"][current].append(room["boneyard"].pop())
-    next_turn(room)
+    if not r.get("round_over") and time.time() > r.get("deadline", 0):
+        idx = r["turn"]
+        moves = [t for t in r["hands"][idx] if playable(r, t)]
+        if moves:
+            t = moves[0]
+            side = "L" if r["board"] and r["ends"][0] in t else "R"
+            do_play(r, idx, t, side)
+        else:
+            do_draw_or_pass(r, idx)
 
-@web.route("/api/create", methods=["POST"])
-def create():
-    data = request.json
-    user = int(data["user"])
+def find(r, user):
+    return next((i for i, p in enumerate(r["players"]) if str(p["id"]) == str(user)), None)
+
+@app.get("/")
+@app.get("/game")
+def game():
+    with open("static/game.html", encoding="utf-8") as f:
+        return HTMLResponse(f.read())
+
+@app.post("/api/create")
+async def create(req: Request):
+    d = await req.json()
     code = new_code()
     rooms[code] = {
-        "players": [], "names": {}, "host": user, "started": False,
-        "hands": {}, "board": [], "left": None, "right": None,
-        "turn": 0, "winner": None, "boneyard": [],
-        "leftover_white": False, "turn_started": time.time()
+        "code": code, "host": str(d["user"]), "started": False,
+        "players": [{"id": str(d["user"]), "name": d.get("name", "لاعب"), "score": 0, "team": 0}],
+        "team_scores": [0, 0], "round": 1, "board": [], "ends": [None, None],
+        "hands": [], "boneyard": [], "turn": 0, "match_winner": "", "message": "",
+        "round_over": False, "first_move": True, "passes": 0, "deadline": 0,
     }
-    add_player(rooms[code], user, data.get("name"))
-    return jsonify(room=code)
+    return {"room": code}
 
-@web.route("/api/join", methods=["POST"])
-def join_api():
-    data = request.json
-    room = rooms.get(data["room"].upper())
-    if not room:
-        return jsonify(error="الغرفة غير موجودة")
-    add_player(room, int(data["user"]), data.get("name"))
-    return jsonify(ok=True)
+@app.post("/api/join")
+async def join(req: Request):
+    d = await req.json()
+    r = rooms.get(d.get("room", ""))
+    if not r:
+        return JSONResponse({"error": "الغرفة غير موجودة"}, status_code=404)
+    if find(r, d["user"]) is None:
+        if r["started"]:
+            return JSONResponse({"error": "اللعبة بدأت"}, status_code=400)
+        if len(r["players"]) >= 4:
+            return JSONResponse({"error": "الغرفة مليانة"}, status_code=400)
+        r["players"].append({"id": str(d["user"]), "name": d.get("name", "لاعب"), "score": 0, "team": len(r["players"])})
+    return {"ok": True}
 
-@web.route("/api/start", methods=["POST"])
-def start_api():
-    data = request.json
-    room = rooms.get(data["room"].upper())
-    if not room or room["host"] != int(data["user"]):
-        return jsonify(error="صاحب الغرفة بس يقدر يبدأ")
-    if len(room["players"]) < 2:
-        return jsonify(error="لازم ينضم لاعب واحد على الأقل")
-    if not room["started"]:
-        start_game(room)
-    return jsonify(ok=True)
+@app.post("/api/start")
+async def start(req: Request):
+    d = await req.json()
+    r = rooms.get(d.get("room", ""))
+    if not r or str(d["user"]) != r["host"]:
+        return JSONResponse({"error": "فقط صاحب الغرفة يبدأ"}, status_code=400)
+    if len(r["players"]) < 2:
+        return JSONResponse({"error": "تحتاج لاعبين على الأقل"}, status_code=400)
+    for p in r["players"]:
+        p["score"] = 0
+    r["team_scores"] = [0, 0]
+    r["round"] = 1
+    r["match_winner"] = ""
+    r["started"] = True
+    sync_scores(r)
+    deal(r, first=True)
+    return {"ok": True}
 
-@web.route("/api/state")
-def state():
-    code = request.args.get("room", "").upper()
-    user = int(request.args.get("user", 0))
-    room = rooms.get(code)
-    if not room:
-        return jsonify(error="الغرفة غير موجودة، افتح اللعبة من زر Play وسو غرفة جديدة")
-    if user not in room["players"]:
-        return jsonify(error="أنت مو داخل هذي الغرفة")
-    check_timeout(room)
-    players = [{"id": pid, "name": room["names"].get(pid, "لاعب")} for pid in room["players"]]
-    result = {
-        "room": code, "players": players, "host": room["host"],
-        "is_host": room["host"] == user, "started": room["started"],
-        "share_url": f"https://t.me/{BOT_USERNAME}?start=join_{code}"
+@app.post("/api/restart")
+async def restart(req: Request):
+    d = await req.json()
+    r = rooms.get(d.get("room", ""))
+    if not r:
+        return JSONResponse({"error": "الغرفة غير موجودة"}, status_code=404)
+    for p in r["players"]:
+        p["score"] = 0
+    r["team_scores"] = [0, 0]
+    r["round"] = 1
+    r["match_winner"] = ""
+    sync_scores(r)
+    deal(r, first=True)
+    return {"ok": True}
+
+@app.get("/api/state")
+def state(room: str, user: str):
+    r = rooms.get(room)
+    if not r:
+        return JSONResponse({"error": "الغرفة غير موجودة، سو غرفة جديدة"}, status_code=404)
+    check_timers(r)
+    me = find(r, user)
+    return {
+        "room": room, "started": r["started"], "host": r["host"] == str(user),
+        "share": f"{DOMAIN}/game?room={room}",
+        "players": [{"name": p["name"], "score": p["score"], "team": p["team"],
+                     "count": len(r["hands"][i]) if r["hands"] else 0,
+                     "turn": r["started"] and not r["round_over"] and r["turn"] == i}
+                    for i, p in enumerate(r["players"])],
+        "me": me,
+        "hand": r["hands"][me] if me is not None and r["hands"] else [],
+        "board": r["board"], "ends": r["ends"],
+        "boneyard": len(r["boneyard"]),
+        "my_turn": r["started"] and not r["round_over"] and not r["match_winner"] and me == r["turn"],
+        "first_move": r["first_move"], "round": r["round"],
+        "message": r["message"], "round_over": r["round_over"],
+        "match_winner": r["match_winner"],
+        "seconds": max(0, int(r["deadline"] - time.time())) if r["started"] and not r["round_over"] else 0,
     }
-    if not room["started"]:
-        return jsonify(result)
-    hand = room["hands"][user]
-    my_turn = room["players"][room["turn"]] == user and not room["winner"]
-    playable = list(range(len(hand))) if not room["board"] else [
-        i for i, t in enumerate(hand) if room["left"] in t or room["right"] in t
-    ]
-    if room["winner"]:
-        message = "أنت الفائز 🏆" if room["winner"] == user else f"فاز {room['names'].get(room['winner'], 'لاعب')}"
-    elif my_turn:
-        message = "دورك"
-    else:
-        message = f"دور {room['names'].get(room['players'][room['turn']], 'لاعب')}"
-    result.update(
-        hand=hand, board=room["board"], left=room["left"], right=room["right"],
-        my_turn=my_turn, playable=playable if my_turn else [],
-        winner=room["winner"], message=message,
-        counts={str(pid): len(room["hands"][pid]) for pid in room["players"]},
-        boneyard=len(room["boneyard"]),
-        leftover_white=room["leftover_white"],
-        seconds_left=max(0, 10 - int(time.time() - room["turn_started"]))
-    )
-    return jsonify(result)
 
-@web.route("/api/play", methods=["POST"])
-def play():
-    data = request.json
-    room = rooms.get(data["room"].upper())
-    user = int(data["user"])
-    tile = tuple(data["tile"])
-    if not room or not room["started"]:
-        return jsonify(ok=False)
-    check_timeout(room)
-    if room["players"][room["turn"]] != user:
-        return jsonify(ok=False)
-    hand = room["hands"][user]
-    if tile not in hand:
-        tile = (tile[1], tile[0])
-    if tile not in hand:
-        return jsonify(ok=False)
-    if not room["board"]:
-        room["board"].append(tile)
-        room["left"], room["right"] = tile
-    elif data["side"] == "left" and room["left"] in tile:
-        placed = tile if tile[1] == room["left"] else (tile[1], tile[0])
-        room["board"].insert(0, placed)
-        room["left"] = placed[0]
-    elif data["side"] == "right" and room["right"] in tile:
-        placed = tile if tile[0] == room["right"] else (tile[1], tile[0])
-        room["board"].append(placed)
-        room["right"] = placed[1]
-    else:
-        return jsonify(ok=False)
-    hand.remove(tile)
-    if not hand:
-        room["winner"] = user
-    else:
-        next_turn(room)
-    return jsonify(ok=True)
+@app.post("/api/play")
+async def play(req: Request):
+    d = await req.json()
+    r = rooms.get(d.get("room", ""))
+    if not r:
+        return JSONResponse({"error": "الغرفة غير موجودة"}, status_code=404)
+    idx = find(r, d["user"])
+    tile = d["tile"]
+    if idx != r["turn"] or r["round_over"] or r["match_winner"]:
+        return JSONResponse({"error": "مو دورك"}, status_code=400)
+    if tile not in r["hands"][idx] and tile[::-1] in r["hands"][idx]:
+        tile = tile[::-1]
+    if tile not in r["hands"][idx] or not playable(r, tile):
+        return JSONResponse({"error": "هذا الحجر ما ينلعب هنا"}, status_code=400)
+    side = d.get("side", "R")
+    if r["board"]:
+        if side == "L" and r["ends"][0] not in tile:
+            side = "R"
+        if side == "R" and r["ends"][1] not in tile:
+            side = "L"
+    do_play(r, idx, tile, side)
+    return {"ok": True}
 
-@web.route("/api/draw", methods=["POST"])
-def draw():
-    data = request.json
-    room = rooms.get(data["room"].upper())
-    user = int(data["user"])
-    if not room or not room["started"]:
-        return jsonify(ok=False)
-    check_timeout(room)
-    if room["players"][room["turn"]] != user:
-        return jsonify(ok=False)
-    if len(room["players"]) == 2 and room["boneyard"]:
-        room["hands"][user].append(room["boneyard"].pop())
-        room["turn_started"] = time.time()
-    else:
-        next_turn(room)
-    return jsonify(ok=True)
+@app.post("/api/draw")
+async def draw(req: Request):
+    d = await req.json()
+    r = rooms.get(d.get("room", ""))
+    if not r:
+        return JSONResponse({"error": "الغرفة غير موجودة"}, status_code=404)
+    idx = find(r, d["user"])
+    if idx != r["turn"] or r["round_over"] or r["match_winner"]:
+        return JSONResponse({"error": "مو دورك"}, status_code=400)
+    return {"ok": True, "action": do_draw_or_pass(r, idx)}
 
-def run_web():
-    port = int(os.environ.get("PORT", 8080))
-    web.run(host="0.0.0.0", port=port)
+@app.post("/webhook")
+async def webhook(req: Request):
+    d = await req.json()
+    msg = d.get("message", {})
+    if msg.get("text", "").startswith("/start") and TOKEN:
+        payload = json.dumps({
+            "chat_id": msg["chat"]["id"],
+            "text": "أهلاً بك في الدومينو، اضغط وابدأ غرفة وادع أصحابك",
+            "reply_markup": {"inline_keyboard": [[{"text": "العب دومينو", "web_app": {"url": f"{DOMAIN}/game"}}]]},
+        }).encode()
+        request = urllib.request.Request(
+            f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+            data=payload, headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(request, timeout=10)
+    return {"ok": True}
 
-def play_button(code=None):
-    url = GAME_URL + (f"?room={code}" if code else "")
-    return InlineKeyboardMarkup([[
-        InlineKeyboardButton("🎲 العب", web_app=WebAppInfo(url=url))
-    ]])
-
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    if context.args and context.args[0].startswith("join_"):
-        code = context.args[0].replace("join_", "").upper()
-        room = rooms.get(code)
-        if not room:
-            await update.message.reply_text("هذي الدعوة انتهت، خلي صاحبك يرسل دعوة جديدة ❌")
-            return
-        if room["started"]:
-            await update.message.reply_text("اللعبة بدأت خلاص ❌")
-            return
-        if user.id not in room["players"] and len(room["players"]) >= 4:
-            await update.message.reply_text("الغرفة مليانة، 4 لاعبين ❌")
-            return
-        add_player(room, user.id, user.first_name)
-        await update.message.reply_text(
-            f"صديقك دعاك تلعب دومينو 🎲\nاللاعبين المنضمين: {len(room['players'])}/4\nاضغط العب وانتظر صاحب الغرفة يبدأ",
-            reply_markup=play_button(code)
-        )
-        return
-    await update.message.reply_text(
-        "أهلاً بك في بوت الدومينو 🎲\nاضغط العب، وبعدها أضف صديق من داخل اللعبة",
-        reply_markup=play_button()
-    )
-
-if __name__ == "__main__":
-    threading.Thread(target=run_web, daemon=True).start()
-    app = Application.builder().token(TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
-    app.run_polling()
+@app.on_event("startup")
+def setup():
+    if TOKEN:
+        try:
+            urllib.request.urlopen(
+                f"https://api.telegram.org/bot{TOKEN}/setWebhook?url={DOMAIN}/webhook", timeout=10)
+        except Exception:
+            pass
