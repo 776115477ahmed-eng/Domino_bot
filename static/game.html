@@ -2,235 +2,232 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-*{box-sizing:border-box}
-body{margin:0;font-family:sans-serif;background:#075e43;color:#fff;text-align:center;min-height:100vh}
-#top{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#054c36;font-weight:bold}
-#timer{background:#fff;color:#111;border-radius:50%;width:42px;height:42px;line-height:42px;font-size:20px}
-#timer.red{background:#e53935;color:#fff}
-.rack{background:linear-gradient(#a9743f,#7c4f24);border-radius:10px;padding:8px;margin:8px auto;width:fit-content;max-width:96vw;box-shadow:0 4px 8px #0007}
-.rack .name{font-size:13px;margin-bottom:5px}
-.tiles{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}
-.back{width:26px;height:44px;background:linear-gradient(145deg,#263238,#10181c);border:2px solid #cfd8dc;border-radius:5px}
-#middle{display:flex;align-items:center;justify-content:center;gap:6px;min-height:190px;padding:6px}
-.side-rack{width:58px}
-.side-rack .tiles{flex-direction:column;align-items:center}
-.side-rack .back{width:40px;height:24px}
-#board{flex:1;display:flex;flex-wrap:wrap;gap:4px;justify-content:center;align-content:center;min-height:170px;background:#0a6b4d;border-radius:16px;padding:10px}
-.tile{background:#fff;border-radius:6px;box-shadow:0 2px 4px #0008;display:flex}
-.tile.v{flex-direction:column;width:38px;height:72px}
-.tile.h{flex-direction:row;width:72px;height:38px}
-.half{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:4px}
-.tile.v .half:first-child{border-bottom:2px solid #222}
-.tile.h .half:first-child{border-left:2px solid #222}
-.dot{width:7px;height:7px;background:#111;border-radius:50%;place-self:center}
-.hand-tile{cursor:pointer;border:3px solid transparent}
-.hand-tile.playable{border-color:#ffd54f;transform:translateY(-6px)}
-button{background:#ffd54f;color:#111;border:0;border-radius:12px;padding:13px 22px;font-size:17px;font-weight:bold;margin:6px;cursor:pointer}
-button:disabled{background:#999;color:#eee}
-#lobby{position:fixed;inset:0;background:#075e43ee;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;z-index:5}
-#players{font-size:19px;line-height:2}
-#turnPopup{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:9;pointer-events:none}
-#turnPopup span{background:#ffd54f;color:#111;font-size:42px;font-weight:bold;padding:18px 44px;border-radius:20px;box-shadow:0 8px 24px #0009}
-#side{display:none}
-#whiteTile{display:none;margin:4px auto;width:fit-content}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:sans-serif;background:#14532d;color:#fff;height:100vh;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100vh;padding:6px;gap:4px}
+#head{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+#timer{background:#0008;padding:3px 12px;border-radius:14px;font-weight:bold}
+.opp{text-align:center;min-height:44px}
+.name{font-size:13px;font-weight:bold}
+.score{background:#facc15;color:#000;border-radius:10px;padding:1px 8px;font-size:12px;margin-right:4px}
+.turnGlow .name{color:#fde047}
+.backs{display:flex;justify-content:center;gap:2px;margin-top:2px}
+.back{width:13px;height:22px;background:linear-gradient(#1d4ed8,#172554);border:1px solid #fff;border-radius:3px}
+#mid{flex:1;display:flex;align-items:center;gap:4px;min-height:0}
+.side{width:52px}
+.side .backs{flex-wrap:wrap}
+#board{flex:1;height:100%;background:#166534;border:3px solid #92400e;border-radius:18px;
+ display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:3px;padding:8px;overflow-y:auto}
+.tile{background:#fff;color:#111;border-radius:5px;border:1px solid #999;display:flex;box-shadow:0 2px 3px #0006}
+.half{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:2px}
+.dot{width:5px;height:5px;border-radius:50%;margin:auto}
+.dot.on{background:#111}
+.boardTile{flex-direction:row;width:46px;height:24px}
+.boardTile .half{flex:1}
+.boardTile .half:first-child{border-left:1px solid #bbb}
+.boardTile.double{flex-direction:column;width:24px;height:46px}
+.boardTile.double .half:first-child{border-left:none;border-bottom:1px solid #bbb}
+#msg{text-align:center;min-height:22px;font-weight:bold;color:#fde047}
+#drawBtn{width:100%;padding:13px;font-size:18px;font-weight:bold;border:none;border-radius:14px;background:#f59e0b;color:#000}
+#drawBtn:disabled{opacity:.35}
+#drawBtn.need{background:#ef4444;color:#fff;animation:pulse .7s infinite alternate}
+@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.03)}}
+#rack{background:linear-gradient(#b45309,#78350f);border-radius:12px;padding:8px 4px 4px;
+ display:flex;justify-content:center;gap:4px;min-height:76px;flex-wrap:wrap}
+.handTile{flex-direction:column;width:36px;height:62px;cursor:pointer}
+.handTile .half{flex:1}
+.handTile .half:first-child{border-bottom:1px solid #bbb}
+.handTile.playable{outline:3px solid #4ade80;transform:translateY(-6px)}
+.handTile.dim{opacity:.55}
+#me{text-align:center;font-size:14px;font-weight:bold}
+.overlay{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;z-index:9}
+.card{background:#1f2937;border-radius:18px;padding:22px;width:88%;max-width:360px;text-align:center}
+.card button{width:100%;padding:13px;margin-top:10px;font-size:17px;font-weight:bold;border:none;border-radius:12px}
+.green{background:#22c55e;color:#fff}.blue{background:#2563eb;color:#fff}
+.card button:disabled{opacity:.4}
 .logo{display:flex;justify-content:center;margin-bottom:8px}
-.logo .tile{transform:rotate(-8deg)}
+.logo .tile{flex-direction:column;width:42px;height:76px}
+.logo .half{flex:1}.logo .half:first-child{border-bottom:1px solid #bbb}
+.logo .dot{width:7px;height:7px}
+#turnPop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:8;pointer-events:none}
+#turnPop div{background:#facc15;color:#000;font-size:42px;font-weight:bold;padding:16px 44px;border-radius:20px}
+#sidePick{display:none}
 </style>
 </head>
 <body>
-
-<div id="lobby">
-  <div class="logo" id="logo"></div>
-  <h2>دومينو</h2>
-  <div id="players">جاري إنشاء الغرفة...</div>
-  <button onclick="share()">➕ أضف صديق</button>
-  <button id="startBtn" onclick="startGame()">ابدأ اللعب</button>
-  <p id="lobbyNote"></p>
+<div id="app">
+  <div id="head"><span id="status">جاري التحميل</span><span id="timer">30</span></div>
+  <div class="opp" id="oppTop"></div>
+  <div id="mid">
+    <div class="opp side" id="oppRight"></div>
+    <div id="board"></div>
+    <div class="opp side" id="oppLeft"></div>
+  </div>
+  <div id="msg"></div>
+  <button id="drawBtn" onclick="drawTile()" disabled>اسحب حجر</button>
+  <div id="me"></div>
+  <div id="rack"></div>
 </div>
 
-<div id="turnPopup"><span>دورك</span></div>
-
-<div id="top">
-  <div id="status">جاري التحميل...</div>
-  <div id="timer">10</div>
+<div class="overlay" id="lobby">
+  <div class="card">
+    <div class="logo" id="logo"></div>
+    <h2>دومينو</h2>
+    <div id="lobbyPlayers">جاري التحميل</div>
+    <button class="blue" onclick="share()">إضافة صديق</button>
+    <button class="green" id="startBtn" onclick="startGame()" disabled>ابدأ اللعبة</button>
+    <p id="lobbyHint" style="font-size:13px;opacity:.8"></p>
+  </div>
 </div>
 
-<div id="oppTop"></div>
-
-<div id="middle">
-  <div id="oppRight"></div>
-  <div id="board"></div>
-  <div id="oppLeft"></div>
+<div class="overlay" id="winner" style="display:none">
+  <div class="card">
+    <h1>🏆</h1><h2 id="winnerText"></h2>
+    <button class="green" onclick="restart()">العب من جديد</button>
+  </div>
 </div>
 
-<div id="whiteTile"></div>
-
-<div id="side">
-  <p>تلعب على أي طرف؟</p>
-  <button onclick="playTile('left')">الطرف الأيسر</button>
-  <button onclick="playTile('right')">الطرف الأيمن</button>
+<div class="overlay" id="sidePick">
+  <div class="card"><h3>وين تلعب الحجر؟</h3>
+    <button class="blue" onclick="pickSide('R')">يمين</button>
+    <button class="blue" onclick="pickSide('L')">يسار</button>
+  </div>
 </div>
 
-<button id="drawBtn" onclick="drawTile()">اسحب / مرر</button>
-
-<div class="rack">
-  <div class="name">أحجارك</div>
-  <div class="tiles" id="hand"></div>
-</div>
+<div id="turnPop"><div>دورك</div></div>
 
 <script>
-const tg = window.Telegram.WebApp;
-tg.ready(); tg.expand();
+const tg = window.Telegram.WebApp; tg.ready(); tg.expand();
+const u = tg.initDataUnsafe.user || {id: Math.floor(Math.random()*1e9), first_name:"لاعب"};
 const params = new URLSearchParams(location.search);
-let room = params.get('room');
-const tgUser = tg.initDataUnsafe && tg.initDataUnsafe.user;
-const user = tgUser ? tgUser.id : 111;
-const myName = tgUser ? tgUser.first_name : 'أنا';
-let state = null, selected = null, wasMyTurn = false;
+let room = params.get("room"), state = null, wasMyTurn = false, pendingTile = null;
 
 const PIPS = {0:[],1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 function half(n){
-  let cells='';
-  for(let i=0;i<9;i++) cells += PIPS[n].includes(i) ? '<div class="dot"></div>' : '<div></div>';
-  return '<div class="half">'+cells+'</div>';
+  let s = '<div class="half">';
+  for(let i=0;i<9;i++) s += `<div class="dot ${PIPS[n].includes(i)?'on':''}"></div>`;
+  return s + '</div>';
 }
-function tileV(t, cls, onclick){
-  return '<div class="tile v '+(cls||'')+'" '+(onclick?'onclick="'+onclick+'"':'')+'>'+half(t[0])+half(t[1])+'</div>';
-}
-function tileBoard(t){
-  if(t[0]===t[1]) return tileV(t);
-  return '<div class="tile h">'+half(t[0])+half(t[1])+'</div>';
-}
-document.getElementById('logo').innerHTML = tileV([3,5]);
+document.getElementById("logo").innerHTML = `<div class="tile">${half(6)}${half(6)}</div>`;
 
-async function post(url, body){
-  const r = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function post(path, body){
+  const r = await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   return r.json();
 }
-
 async function init(){
   try{
     if(!room){
-      const data = await post('/api/create',{user:user,name:myName});
-      room = data.room;
-      history.replaceState(null,'','?room='+room);
+      const d = await post("/api/create",{user:u.id,name:u.first_name});
+      room = d.room;
+      history.replaceState(null,"","?room="+room);
     } else {
-      await post('/api/join',{room:room,user:user,name:myName});
+      const d = await post("/api/join",{room,user:u.id,name:u.first_name});
+      if(d.error) document.getElementById("lobbyHint").textContent = d.error;
     }
-    await load();
-    setInterval(load,700);
-  }catch(e){
-    document.getElementById('players').textContent='صارت مشكلة بالاتصال، سكر اللعبة وافتحها من جديد';
-  }
+    load(); setInterval(load,600);
+  }catch(e){ document.getElementById("lobbyPlayers").textContent = "خطأ: "+e.message; }
 }
-
-function rackHtml(player, side){
-  if(!player) return '';
-  const count = state.counts ? (state.counts[String(player.id)]||0) : 0;
-  let backs='';
-  for(let i=0;i<count;i++) backs += '<div class="back"></div>';
-  return '<div class="rack '+(side?'side-rack':'')+'"><div class="name">'+player.name+' ('+count+')</div><div class="tiles">'+backs+'</div></div>';
-}
-
 async function load(){
-  if(!room) return;
   try{
-    const r = await fetch('/api/state?room='+room+'&user='+user);
+    const r = await fetch(`/api/state?room=${room}&user=${u.id}`);
     state = await r.json();
-  }catch(e){ return; }
-  if(state.error){
-    document.getElementById('players').textContent = state.error;
-    document.getElementById('status').textContent = state.error;
-    return;
-  }
-  const lobby = document.getElementById('lobby');
-  if(!state.started){
-    lobby.style.display='flex';
-    document.getElementById('players').innerHTML =
-      'المنضمين ('+state.players.length+'/4):<br>' +
-      state.players.map(p=>'👤 '+p.name+(p.id===state.host?' (صاحب الغرفة)':'')).join('<br>');
-    const btn = document.getElementById('startBtn');
-    if(state.is_host){
-      btn.style.display='inline-block';
-      btn.disabled = state.players.length < 2;
-      document.getElementById('lobbyNote').textContent =
-        state.players.length < 2 ? 'أضف صديق واحد على الأقل عشان تقدر تبدأ' : 'تقدر تبدأ الآن، أو انتظر لاعبين زيادة';
-    }else{
-      btn.style.display='none';
-      document.getElementById('lobbyNote').textContent='انتظر صاحب الغرفة يبدأ اللعب';
-    }
-    return;
-  }
-  lobby.style.display='none';
-  document.getElementById('status').textContent = state.message;
-  const timer = document.getElementById('timer');
-  timer.textContent = state.seconds_left;
-  timer.className = state.seconds_left <= 3 ? 'red' : '';
-  timer.id = 'timer';
+    if(state.error){ document.getElementById("status").textContent = state.error; return; }
+    render();
+  }catch(e){}
+}
+function oppHtml(p){
+  if(!p) return "";
+  return `<div class="${p.turn?'turnGlow':''}">
+    <div class="name">${p.name}<span class="score">${p.score} نقطة</span></div>
+    <div class="backs">${'<div class="back"></div>'.repeat(p.count)}</div></div>`;
+}
+function canPlay(t){
+  if(!state.my_turn) return false;
+  if(!state.board.length) return state.first_move ? (t[0]===6&&t[1]===6) : true;
+  return state.ends.includes(t[0]) || state.ends.includes(t[1]);
+}
+function render(){
+  document.getElementById("timer").textContent = state.seconds;
+  document.getElementById("status").textContent =
+    state.started ? `الجولة ${state.round} | الاحتياطي ${state.boneyard}` : "غرفة الانتظار";
+
+  const lobby = document.getElementById("lobby");
+  lobby.style.display = state.started ? "none" : "flex";
+  document.getElementById("lobbyPlayers").innerHTML =
+    state.players.map(p=>`<div>${p.name} <span class="score">${p.score}</span></div>`).join("");
+  const sb = document.getElementById("startBtn");
+  sb.disabled = !(state.host && state.players.length>=2);
+  sb.textContent = state.host ? `ابدأ اللعبة (${state.players.length}/4)` : "بانتظار صاحب الغرفة";
+  document.getElementById("lobbyHint").textContent =
+    state.players.length<2 ? "ادع صديق واحد على الأقل" : "تقدر تبدأ، أو تنتظر لاعبين زيادة";
+
+  const others = state.players.filter((p,i)=>i!==state.me);
+  document.getElementById("oppTop").innerHTML = oppHtml(others[0]);
+  document.getElementById("oppRight").innerHTML = oppHtml(others[1]);
+  document.getElementById("oppLeft").innerHTML = oppHtml(others[2]);
+
+  document.getElementById("board").innerHTML = state.board.map(t=>
+    `<div class="tile boardTile ${t[0]===t[1]?'double':''}">${half(t[0])}${half(t[1])}</div>`).join("")
+    || '<div style="opacity:.8">الطاولة فاضية</div>';
+
+  const me = state.players[state.me];
+  document.getElementById("me").innerHTML = me ?
+    `${me.name}<span class="score">${me.score} نقطة</span>` : "";
+
+  document.getElementById("rack").innerHTML = state.hand.map(t=>{
+    const ok = canPlay(t);
+    return `<div class="tile handTile ${ok?'playable':(state.my_turn?'dim':'')}"
+      onclick='tapTile(${JSON.stringify(t)})'>${half(t[0])}${half(t[1])}</div>`;
+  }).join("");
+
+  const anyMove = state.hand.some(canPlay);
+  const db = document.getElementById("drawBtn");
+  db.disabled = !state.my_turn;
+  db.className = (state.my_turn && !anyMove) ? "need" : "";
+  db.textContent = state.boneyard>0 ? `اسحب حجر (باقي ${state.boneyard})` : "مرّر الدور";
+
+  document.getElementById("msg").textContent =
+    state.round_over ? state.message :
+    (state.my_turn && state.first_move && !state.board.length ? "عندك الشيش، العبه أول حجر" :
+    (state.my_turn && !anyMove ? "ما عندك حجر ينلعب، اسحب" : ""));
+
+  const w = document.getElementById("winner");
+  w.style.display = state.match_winner ? "flex" : "none";
+  document.getElementById("winnerText").textContent = state.match_winner || "";
+
   if(state.my_turn && !wasMyTurn){
-    const pop = document.getElementById('turnPopup');
-    pop.style.display='flex';
-    setTimeout(()=>pop.style.display='none',1200);
+    const p = document.getElementById("turnPop");
+    p.style.display = "flex";
+    setTimeout(()=>p.style.display="none",1100);
+    if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
   }
   wasMyTurn = state.my_turn;
-  const others = state.players.filter(p=>p.id!==user);
-  document.getElementById('oppTop').innerHTML = rackHtml(others[0],false);
-  document.getElementById('oppRight').innerHTML = rackHtml(others[1],true);
-  document.getElementById('oppLeft').innerHTML = rackHtml(others[2],true);
-  document.getElementById('board').innerHTML =
-    state.board.length ? state.board.map(tileBoard).join('') : 'الطاولة فاضية';
-  const white = document.getElementById('whiteTile');
-  if(state.leftover_white){
-    white.style.display='block';
-    white.innerHTML = '<div class="tile v"><div class="half"></div><div class="half"></div></div><small>برا اللعبة</small>';
-  }else{
-    white.style.display='none';
-  }
-  document.getElementById('hand').innerHTML =
-    state.hand.map((t,i)=>tileV(t,state.playable.includes(i)?'hand-tile playable':'hand-tile','choose('+i+')')).join('');
-  const drawBtn = document.getElementById('drawBtn');
-  drawBtn.style.display = state.my_turn && !state.winner ? 'inline-block' : 'none';
-  drawBtn.textContent = state.boneyard > 0 ? 'اسحب حجر ('+state.boneyard+')' : 'مرر الدور';
 }
-
+async function tapTile(t){
+  if(!canPlay(t)) return;
+  if(state.board.length && state.ends[0]!==state.ends[1] &&
+     state.ends.includes(t[0]) && state.ends.includes(t[1]) && t[0]!==t[1]){
+    pendingTile = t;
+    document.getElementById("sidePick").style.display = "flex";
+    return;
+  }
+  await post("/api/play",{room,user:u.id,tile:t,side:"R"}); load();
+}
+async function pickSide(side){
+  document.getElementById("sidePick").style.display = "none";
+  await post("/api/play",{room,user:u.id,tile:pendingTile,side}); load();
+}
+async function drawTile(){ await post("/api/draw",{room,user:u.id}); load(); }
+async function startGame(){ await post("/api/start",{room,user:u.id}); load(); }
+async function restart(){ await post("/api/restart",{room,user:u.id}); load(); }
 function share(){
-  if(!state || !state.share_url) return;
-  const text = encodeURIComponent('تعال نلعب دومينو مع بعض');
-  const url = 'https://t.me/share/url?url='+encodeURIComponent(state.share_url)+'&text='+text;
-  if(tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url);
+  if(!state) return;
+  const url = `https://t.me/share/url?url=${encodeURIComponent(state.share)}&text=${encodeURIComponent("تعال العب معي دومينو")}`;
+  tg.openTelegramLink(url);
 }
-
-async function startGame(){
-  const data = await post('/api/start',{room:room,user:user});
-  if(data.error) alert(data.error);
-  load();
-}
-
-function choose(i){
-  if(!state.my_turn) return;
-  if(!state.playable.includes(i)){ alert('هذا الحجر ما يناسب طرفين الطاولة'); return; }
-  selected = state.hand[i];
-  if(state.board.length && selected.includes(state.left) && selected.includes(state.right) && state.left!==state.right){
-    document.getElementById('side').style.display='block';
-  }else{
-    playTile(state.board.length && selected.includes(state.left) && !selected.includes(state.right) ? 'left' : 'right');
-  }
-}
-
-async function playTile(side){
-  document.getElementById('side').style.display='none';
-  await post('/api/play',{room:room,user:user,tile:selected,side:side});
-  load();
-}
-
-async function drawTile(){
-  await post('/api/draw',{room:room,user:user});
-  load();
-}
-
 init();
 </script>
 </body>
