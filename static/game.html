@@ -74,3 +74,107 @@ body{margin:0;font-family:sans-serif;background:#063d24;color:#fff;height:100dvh
 <div id="resList"></div>
 <button id="nextBtn" onclick="nextRound()">التالي ▶</button>
 </div></div>
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready(); tg.expand();
+const me = (tg.initDataUnsafe && tg.initDataUnsafe.user) || {id: Math.floor(Math.random()*1e9), first_name: "لاعب"};
+let room = new URLSearchParams(location.search).get("room");
+let S = null, selected = null, wasMyTurn = false;
+
+const PIPS = {0:[],1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function half(n){
+  let h = '<div class="half">';
+  for(let i=0;i<9;i++) h += '<div class="dot' + (PIPS[n].includes(i) ? ' on' : '') + '"></div>';
+  return h + '</div>';
+}
+function tileHTML(t, cls, style){
+  return '<div class="' + cls + '" style="' + style + '">' + half(t[0]) + half(t[1]) + '</div>';
+}
+function mini(t){
+  return '<span class="mini">' + half(t[0]) + half(t[1]) + '</span>';
+}
+async function api(path, body){
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  return r.json();
+}
+function fits(t){
+  if(!S || !S.board.length) return !S.first_move || (t[0]===6 && t[1]===6);
+  return t.includes(S.left) || t.includes(S.right);
+}
+function pos(i){
+  if(i < 0) return {x:14, y:0, col:0};
+  const col = Math.floor(i/6);
+  let row = i % 6;
+  if(col % 2) row = 5 - row;
+  return {x: col*58 + 14, y: row*54 + 54, col: col};
+}
+function renderBoard(){
+  const b = document.getElementById("board");
+  const n = S.board.length;
+  const cols = Math.max(1, Math.ceil((n+1)/6));
+  b.style.width = (cols*58 + 28) + "px";
+  b.style.height = "378px";
+  let h = "";
+  S.board.forEach((t,i)=>{
+    const p = pos(i);
+    if(t[0] === t[1]){
+      h += tileHTML(t, "tile h", "left:" + (p.x-12) + "px;top:" + (p.y+12) + "px");
+    } else {
+      const tt = (p.col % 2) ? [t[1],t[0]] : t;
+      h += tileHTML(tt, "tile v", "left:" + p.x + "px;top:" + p.y + "px");
+    }
+  });
+  if(S.my_turn && selected && !S.round_over){
+    const t = JSON.parse(selected);
+    if(!n){
+      h += '<div class="ghost" style="left:14px;top:160px" onclick="playSide(\'R\')">👇</div>';
+    } else {
+      if(t.includes(S.left)){
+        const p = pos(-1);
+        h += '<div class="ghost" style="left:' + p.x + 'px;top:' + p.y + 'px" onclick="playSide(\'L\')">👇</div>';
+      }
+      if(t.includes(S.right)){
+        const p = pos(n);
+        h += '<div class="ghost" style="left:' + p.x + 'px;top:' + p.y + 'px" onclick="playSide(\'R\')">👇</div>';
+      }
+    }
+  }
+  b.innerHTML = h;
+}
+function render(){
+  document.getElementById("status").textContent =
+    S.started ? ("الجولة " + S.round + " • باقي بالسحب: " + S.boneyard) : "غرفة " + S.room;
+  document.getElementById("timer").textContent = "⏱ " + S.seconds_left;
+  document.getElementById("msg").textContent =
+    S.match_winner || S.message || (S.my_turn ? (selected ? "اختر الجهة اللي تحط فيها الحجر 👇" : "دورك، اختر حجر") : "");
+
+  document.getElementById("opponents").innerHTML = S.players.filter(p=>!p.me).map(p =>
+    '<div class="opp' + (p.turn ? ' turn' : '') + '">' + p.name +
+    ' <span class="score">⭐' + p.score + '</span><div class="backs">' +
+    "🁢".repeat(Math.min(p.count,10)) + " " + p.count + "</div></div>").join("");
+
+  const myScore = (S.players.find(p=>p.me) || {}).score || 0;
+  document.getElementById("hand").innerHTML = S.hand.map(t=>{
+    const key = JSON.stringify(t);
+    const cls = "htile" + (S.my_turn && fits(t) ? " playable" : "") + (selected===key ? " selected" : "");
+    return '<div class="' + cls + '" onclick="pick(\'' + key + '\')">' + half(t[0]) + half(t[1]) + "</div>";
+  }).join("") + '<div style="align-self:center" class="score">⭐' + myScore + "</div>";
+
+  const btn = document.getElementById("drawBtn");
+  const anyFit = S.hand.some(fits);
+  btn.textContent = S.boneyard ? ("🁢 اسحب حجر (" + S.boneyard + ")") : "مرر الدور ⏭";
+  btn.className = (S.my_turn && !anyFit) ? "need" : "";
+  btn.disabled = !S.my_turn || S.round_over;
+
+  renderBoard();
+  renderLobby();
+  renderResults();
+
+  if(S.my_turn && !wasMyTurn && !S.round_over){
+    const pop = document.getElementById("turnPop");
+    pop.style.display = "block";
+    setTimeout(()=> pop.style.display = "none", 1200);
+    if(tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+  }
+  wasMyTurn = S.my_turn;
+}
