@@ -2,14 +2,15 @@ import os
 import random
 import string
 import threading
+import time
 from flask import Flask, request, jsonify, send_from_directory
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+from telegram.ext import Application, CommandHandler, ContextTypes
 
 TOKEN = os.environ["BOT_TOKEN"]
+BOT_USERNAME = "Domin_osbot"
 GAME_URL = "https://dominobot-production.up.railway.app/game"
 rooms = {}
-
 web = Flask(__name__)
 
 @web.route("/")
@@ -20,17 +21,80 @@ def home():
 def game():
     return send_from_directory("static", "game.html")
 
+def new_code():
+    while True:
+        code = "".join(random.choices(string.ascii_uppercase + string.digits, k=5))
+        if code not in rooms:
+            return code
+
+def add_player(room, user_id, name):
+    if user_id not in room["players"] and len(room["players"]) < 4 and not room["started"]:
+        room["players"].append(user_id)
+        room["names"][user_id] = name or "لاعب"
+
+def next_turn(room):
+    room["turn"] = (room["turn"] + 1) % len(room["players"])
+    room["turn_started"] = time.time()
+
 def start_game(room):
     tiles = [(i, j) for i in range(7) for j in range(i, 7)]
     random.shuffle(tiles)
-    room["hands"] = {pid: [tiles.pop() for _ in range(7)] for pid in room["players"]}
-    room["boneyard"] = tiles
+    count = 9 if len(room["players"]) == 3 else 7
+    room["hands"] = {pid: [tiles.pop() for _ in range(count)] for pid in room["players"]}
+    room["leftover_white"] = len(room["players"]) == 3
+    room["boneyard"] = [] if len(room["players"]) == 3 else tiles
     room["board"] = []
     room["left"] = None
     room["right"] = None
     room["turn"] = 0
     room["winner"] = None
     room["started"] = True
+    room["turn_started"] = time.time()
+
+def check_timeout(room):
+    if not room["started"] or room["winner"]:
+        return
+    if time.time() - room["turn_started"] <= 10:
+        return
+    current = room["players"][room["turn"]]
+    if len(room["players"]) == 2 and room["boneyard"]:
+        room["hands"][current].append(room["boneyard"].pop())
+    next_turn(room)
+
+@web.route("/api/create", methods=["POST"])
+def create():
+    data = request.json
+    user = int(data["user"])
+    code = new_code()
+    rooms[code] = {
+        "players": [], "names": {}, "host": user, "started": False,
+        "hands": {}, "board": [], "left": None, "right": None,
+        "turn": 0, "winner": None, "boneyard": [],
+        "leftover_white": False, "turn_started": time.time()
+    }
+    add_player(rooms[code], user, data.get("name"))
+    return jsonify(room=code)
+
+@web.route("/api/join", methods=["POST"])
+def join_api():
+    data = request.json
+    room = rooms.get(data["room"].upper())
+    if not room:
+        return jsonify(error="الغرفة غير موجودة")
+    add_player(room, int(data["user"]), data.get("name"))
+    return jsonify(ok=True)
+
+@web.route("/api/start", methods=["POST"])
+def start_api():
+    data = request.json
+    room = rooms.get(data["room"].upper())
+    if not room or room["host"] != int(data["user"]):
+        return jsonify(error="صاحب الغرفة بس يقدر يبدأ")
+    if len(room["players"]) < 2:
+        return jsonify(error="لازم ينضم لاعب واحد على الأقل")
+    if not room["started"]:
+        start_game(room)
+    return jsonify(ok=True)
 
 @web.route("/api/state")
 def state():
@@ -38,28 +102,39 @@ def state():
     user = int(request.args.get("user", 0))
     room = rooms.get(code)
     if not room:
-        return jsonify(error="الغرفة غير موجودة، ارجع للبوت وسو غرفة جديدة")
+        return jsonify(error="الغرفة غير موجودة، افتح اللعبة من زر Play وسو غرفة جديدة")
     if user not in room["players"]:
         return jsonify(error="أنت مو داخل هذي الغرفة")
-    if not room.get("started"):
-        return jsonify(error=f"انتظار اللاعبين: {len(room['players'])}/{room['max']}")
+    check_timeout(room)
+    players = [{"id": pid, "name": room["names"].get(pid, "لاعب")} for pid in room["players"]]
+    result = {
+        "room": code, "players": players, "host": room["host"],
+        "is_host": room["host"] == user, "started": room["started"],
+        "share_url": f"https://t.me/{BOT_USERNAME}?start=join_{code}"
+    }
+    if not room["started"]:
+        return jsonify(result)
     hand = room["hands"][user]
     my_turn = room["players"][room["turn"]] == user and not room["winner"]
-    if not room["board"]:
-        playable = list(range(len(hand)))
-    else:
-        playable = [i for i, t in enumerate(hand) if room["left"] in t or room["right"] in t]
+    playable = list(range(len(hand))) if not room["board"] else [
+        i for i, t in enumerate(hand) if room["left"] in t or room["right"] in t
+    ]
     if room["winner"]:
-        message = "أنت الفائز 🏆" if room["winner"] == user else "انتهت اللعبة، فاز لاعب ثاني"
+        message = "أنت الفائز 🏆" if room["winner"] == user else f"فاز {room['names'].get(room['winner'], 'لاعب')}"
     elif my_turn:
-        message = "دورك، اختر حجر أصفر"
+        message = "دورك"
     else:
-        message = "انتظر دورك..."
-    return jsonify(
+        message = f"دور {room['names'].get(room['players'][room['turn']], 'لاعب')}"
+    result.update(
         hand=hand, board=room["board"], left=room["left"], right=room["right"],
         my_turn=my_turn, playable=playable if my_turn else [],
-        winner=room["winner"], message=message
+        winner=room["winner"], message=message,
+        counts={str(pid): len(room["hands"][pid]) for pid in room["players"]},
+        boneyard=len(room["boneyard"]),
+        leftover_white=room["leftover_white"],
+        seconds_left=max(0, 10 - int(time.time() - room["turn_started"]))
     )
+    return jsonify(result)
 
 @web.route("/api/play", methods=["POST"])
 def play():
@@ -67,7 +142,10 @@ def play():
     room = rooms.get(data["room"].upper())
     user = int(data["user"])
     tile = tuple(data["tile"])
-    if not room or room["players"][room["turn"]] != user:
+    if not room or not room["started"]:
+        return jsonify(ok=False)
+    check_timeout(room)
+    if room["players"][room["turn"]] != user:
         return jsonify(ok=False)
     hand = room["hands"][user]
     if tile not in hand:
@@ -91,7 +169,7 @@ def play():
     if not hand:
         room["winner"] = user
     else:
-        room["turn"] = (room["turn"] + 1) % len(room["players"])
+        next_turn(room)
     return jsonify(ok=True)
 
 @web.route("/api/draw", methods=["POST"])
@@ -99,72 +177,55 @@ def draw():
     data = request.json
     room = rooms.get(data["room"].upper())
     user = int(data["user"])
-    if not room or room["players"][room["turn"]] != user:
+    if not room or not room["started"]:
         return jsonify(ok=False)
-    if room["boneyard"]:
+    check_timeout(room)
+    if room["players"][room["turn"]] != user:
+        return jsonify(ok=False)
+    if len(room["players"]) == 2 and room["boneyard"]:
         room["hands"][user].append(room["boneyard"].pop())
+        room["turn_started"] = time.time()
     else:
-        room["turn"] = (room["turn"] + 1) % len(room["players"])
+        next_turn(room)
     return jsonify(ok=True)
 
 def run_web():
     port = int(os.environ.get("PORT", 8080))
     web.run(host="0.0.0.0", port=port)
 
-def play_button(code):
+def play_button(code=None):
+    url = GAME_URL + (f"?room={code}" if code else "")
     return InlineKeyboardMarkup([[
-        InlineKeyboardButton("🎲 العب الآن", web_app=WebAppInfo(url=f"{GAME_URL}?room={code}"))
+        InlineKeyboardButton("🎲 العب", web_app=WebAppInfo(url=url))
     ]])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    keyboard = [[InlineKeyboardButton("🎲 إنشاء غرفة", callback_data="create")]]
-    await update.message.reply_text("أهلاً بك في بوت الدومينو 🎲", reply_markup=InlineKeyboardMarkup(keyboard))
-
-async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
-    if query.data == "create":
-        keyboard = [[
-            InlineKeyboardButton("2 لاعبين", callback_data="max_2"),
-            InlineKeyboardButton("3 لاعبين", callback_data="max_3"),
-            InlineKeyboardButton("4 لاعبين", callback_data="max_4"),
-        ]]
-        await query.edit_message_text("كم عدد اللاعبين؟", reply_markup=InlineKeyboardMarkup(keyboard))
-    elif query.data.startswith("max_"):
-        max_players = int(query.data.split("_")[1])
-        code = "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
-        rooms[code] = {"players": [query.from_user.id], "max": max_players, "started": False}
-        await query.edit_message_text(
-            f"غرفة {max_players} لاعبين ✅\nكود الغرفة: {code}\nاللاعبين: 1/{max_players}\n\n"
-            f"خلي صديقك يكتب في البوت:\n/join {code}\n\nوبعد ما يكتمل العدد اضغط العب الآن",
+    user = update.effective_user
+    if context.args and context.args[0].startswith("join_"):
+        code = context.args[0].replace("join_", "").upper()
+        room = rooms.get(code)
+        if not room:
+            await update.message.reply_text("هذي الدعوة انتهت، خلي صاحبك يرسل دعوة جديدة ❌")
+            return
+        if room["started"]:
+            await update.message.reply_text("اللعبة بدأت خلاص ❌")
+            return
+        if user.id not in room["players"] and len(room["players"]) >= 4:
+            await update.message.reply_text("الغرفة مليانة، 4 لاعبين ❌")
+            return
+        add_player(room, user.id, user.first_name)
+        await update.message.reply_text(
+            f"صديقك دعاك تلعب دومينو 🎲\nاللاعبين المنضمين: {len(room['players'])}/4\nاضغط العب وانتظر صاحب الغرفة يبدأ",
             reply_markup=play_button(code)
         )
-
-async def join(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.args:
-        await update.message.reply_text("اكتب كود الغرفة، مثال:\n/join A1B2")
         return
-    code = context.args[0].upper()
-    room = rooms.get(code)
-    if not room:
-        await update.message.reply_text("الكود غلط أو الغرفة انتهت ❌")
-        return
-    if update.effective_user.id not in room["players"]:
-        if len(room["players"]) >= room["max"]:
-            await update.message.reply_text("الغرفة مليانة ❌")
-            return
-        room["players"].append(update.effective_user.id)
-    if len(room["players"]) == room["max"] and not room["started"]:
-        start_game(room)
     await update.message.reply_text(
-        f"دخلت الغرفة {code} ✅\nاللاعبين: {len(room['players'])}/{room['max']}",
-        reply_markup=play_button(code)
+        "أهلاً بك في بوت الدومينو 🎲\nاضغط العب، وبعدها أضف صديق من داخل اللعبة",
+        reply_markup=play_button()
     )
 
 if __name__ == "__main__":
     threading.Thread(target=run_web, daemon=True).start()
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("join", join))
-    app.add_handler(CallbackQueryHandler(button))
     app.run_polling()
