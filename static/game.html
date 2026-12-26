@@ -178,3 +178,103 @@ function render(){
   }
   wasMyTurn = S.my_turn;
 }
+function renderLobby(){
+  const lob = document.getElementById("lobby");
+  if(S.started){ lob.style.display = "none"; return; }
+  lob.style.display = "flex";
+  document.getElementById("plist").innerHTML =
+    S.players.map((p,i)=> (i===0 ? "👑 " : "👤 ") + p.name).join("<br>") +
+    "<br><small>" + S.players.length + " / 4 لاعبين</small>";
+  const btn = document.getElementById("startBtn");
+  btn.style.display = S.host ? "block" : "none";
+  btn.disabled = S.players.length < 2;
+  document.getElementById("lobbyHint").textContent = S.host
+    ? (S.players.length < 2 ? "ادع صديق على الأقل عشان تبدأ" : "جاهزين، اضغط ابدأ")
+    : "بانتظار صاحب الغرفة يبدأ...";
+}
+function renderResults(){
+  const box = document.getElementById("results");
+  if(!S.round_over){ box.style.display = "none"; return; }
+  box.style.display = "flex";
+  document.getElementById("resList").innerHTML =
+    (S.match_winner ? '<h3>' + S.match_winner + '</h3>' : "") +
+    S.results.map(r =>
+      '<div class="resRow' + (r.winner ? ' win' : '') + '">' +
+      "<b>" + (r.winner ? "🏆 " : "") + r.name + "</b>" +
+      (r.gained ? ' <span class="score">+' + r.gained + "</span>" : "") + "<br>" +
+      "مجموع النقاط: <b>" + r.score + "</b> • الجولات اللي فاز فيها: <b>" + r.rounds_won + "</b><br>" +
+      (r.remaining.length ? r.remaining.map(mini).join("") : "لا يوجد أحجار متبقية ✅") +
+      "</div>").join("");
+  document.getElementById("nextBtn").textContent = S.match_winner ? "🎮 لعب من جديد" : "التالي ▶";
+}
+function pick(key){
+  if(!S.my_turn || S.round_over) return;
+  const t = JSON.parse(key);
+  if(!fits(t)){
+    document.getElementById("msg").textContent = S.first_move && !S.board.length
+      ? "أول حجر لازم الشيش [6|6]" : "هذا الحجر ما يركب على أي جهة";
+    return;
+  }
+  selected = (selected === key) ? null : key;
+  render();
+}
+async function playSide(side){
+  if(!selected) return;
+  const t = JSON.parse(selected);
+  selected = null;
+  const r = await api("/api/play", {room: room, user: me.id, tile: t, side: side});
+  if(r.error) document.getElementById("msg").textContent = r.error;
+  load();
+}
+async function drawTile(){
+  const r = await api("/api/draw", {room: room, user: me.id});
+  if(r.error) document.getElementById("msg").textContent = r.error;
+  load();
+}
+function shareRoom(){
+  const url = "https://t.me/share/url?url=" + encodeURIComponent(S.share) +
+              "&text=" + encodeURIComponent("🎲 تعال العب معي دومينو!");
+  if(tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url);
+}
+async function startGame(){
+  const r = await api("/api/start", {room: room, user: me.id});
+  if(r.error) alert(r.error);
+  load();
+}
+async function nextRound(){
+  await api(S.match_winner ? "/api/restart" : "/api/next", {room: room, user: me.id});
+  selected = null;
+  load();
+}
+async function load(){
+  try{
+    const r = await fetch("/api/state?room=" + room + "&user=" + me.id);
+    const d = await r.json();
+    if(d.error){
+      document.getElementById("status").textContent = d.error;
+      return;
+    }
+    S = d;
+    if(!S.my_turn) selected = null;
+    render();
+  }catch(e){
+    document.getElementById("status").textContent = "مشكلة اتصال، جاري المحاولة...";
+  }
+}
+(async function init(){
+  try{
+    if(!room){
+      const r = await api("/api/create", {user: me.id, name: me.first_name});
+      room = r.room;
+    } else {
+      await api("/api/join", {room: room, user: me.id, name: me.first_name});
+    }
+    await load();
+    setInterval(load, 700);
+  }catch(e){
+    document.getElementById("status").textContent = "ما قدرت أسوي غرفة، شيك على Railway";
+  }
+})();
+</script>
+</body>
+</html>
