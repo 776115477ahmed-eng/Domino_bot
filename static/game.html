@@ -5,82 +5,83 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-body{margin:0;font-family:sans-serif;background:#0a3d2e;color:#fff;text-align:center}
-#status{padding:12px;font-size:18px;font-weight:bold}
-#board{display:flex;gap:4px;overflow-x:auto;padding:16px 8px;background:#0d5c44;min-height:70px;align-items:center}
-.tile{background:#fff;color:#111;border-radius:8px;min-width:34px;padding:6px 0;font-size:20px;font-weight:bold;box-shadow:0 2px 4px #0006}
-.tile span{display:block}
-.tile span:first-child{border-bottom:2px solid #111}
-#hand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:14px}
+*{box-sizing:border-box}
+body{margin:0;font-family:sans-serif;background:#075e43;color:#fff;overflow:hidden;height:100vh}
+#table{position:relative;height:100vh;background:radial-gradient(circle,#0b7a57,#05452f)}
+#topbar{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+#status{background:#0008;padding:8px 14px;border-radius:20px;font-weight:bold}
+#timer{background:#d32f2f;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:bold;border:3px solid #fff}
+.rack{position:absolute;background:linear-gradient(#a96a35,#6f421d);border-radius:8px;padding:6px;display:flex;gap:3px;box-shadow:0 4px 8px #0008;z-index:3}
+#rack-top{top:58px;left:50%;transform:translateX(-50%)}
+#rack-right{right:6px;top:50%;transform:translateY(-50%);flex-direction:column}
+#rack-left{left:6px;top:50%;transform:translateY(-50%);flex-direction:column}
+#rack-me{bottom:8px;left:50%;transform:translateX(-50%);max-width:98vw;overflow-x:auto;padding:10px}
+.name{position:absolute;background:#0009;padding:3px 10px;border-radius:12px;font-size:13px;z-index:4;white-space:nowrap}
+#name-top{top:112px;left:50%;transform:translateX(-50%)}
+#name-right{right:8px;top:calc(50% - 95px)}
+#name-left{left:8px;top:calc(50% - 95px)}
+#board{position:absolute;top:50%;left:50%;transform:translate(-50%,-55%);width:82vw;max-height:46vh;overflow:auto;display:flex;flex-wrap:wrap;gap:3px;align-items:center;justify-content:center;padding:10px}
+.tile{background:linear-gradient(#fff,#e8e8e8);color:#111;border-radius:7px;box-shadow:0 2px 4px #0009;display:flex;flex-shrink:0}
+.tile.vertical{flex-direction:column;width:42px;height:84px}
+.tile.horizontal{flex-direction:row;width:84px;height:42px}
+.tile.double{flex-direction:column;width:42px;height:84px}
+.half{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:5px}
+.tile.vertical .half:first-child,.tile.double .half:first-child{border-bottom:2px solid #333}
+.tile.horizontal .half:first-child{border-left:2px solid #333}
+.pip{width:8px;height:8px;background:#111;border-radius:50%;place-self:center}
+.pip.off{background:transparent}
+.back{width:26px;height:46px;background:linear-gradient(#fff,#ddd);border-radius:5px;box-shadow:0 2px 3px #0008;flex-shrink:0}
+#rack-right .back,#rack-left .back{width:46px;height:26px}
 .hand-tile{cursor:pointer;border:3px solid transparent}
-.hand-tile.playable{border-color:#ffd54f}
-button{background:#ffd54f;border:0;border-radius:10px;padding:12px 20px;font-size:17px;font-weight:bold;margin:6px}
-#side{display:none}
+.hand-tile.playable{border-color:#ffd54f;transform:translateY(-8px)}
+button{background:#ffd54f;color:#111;border:0;border-radius:12px;padding:13px 22px;font-size:18px;font-weight:bold;margin:6px;cursor:pointer}
+button:disabled{background:#999}
+#draw{position:absolute;bottom:118px;left:50%;transform:translateX(-50%);z-index:6;display:none}
+#side{position:absolute;bottom:170px;left:50%;transform:translateX(-50%);background:#000c;padding:12px;border-radius:14px;z-index:7;display:none;text-align:center}
+#lobby{position:absolute;inset:0;background:#05452fee;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}
+#players{font-size:20px;line-height:2}
+#toast{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);background:#ffd54f;color:#111;font-size:42px;font-weight:bold;padding:18px 45px;border-radius:20px;z-index:20;display:none;box-shadow:0 8px 25px #000}
+#white-tile{position:absolute;top:120px;right:14px;width:34px;height:68px;background:#fff;border-radius:7px;box-shadow:0 3px 6px #0009;display:none;z-index:2}
+#white-tile:after{content:"";position:absolute;top:50%;left:4px;right:4px;border-top:2px solid #333}
 </style>
 </head>
 <body>
-<div id="status">جاري التحميل...</div>
-<div id="board"></div>
-<div id="side">
-<p>تلعب على أي طرف؟</p>
-<button onclick="playTile('left')">الطرف الأيسر</button>
-<button onclick="playTile('right')">الطرف الأيمن</button>
+<div id="table">
+  <div id="topbar"><div id="status">جاري التحميل...</div><div id="timer">10</div></div>
+  <div class="rack" id="rack-top"></div><div class="name" id="name-top"></div>
+  <div class="rack" id="rack-right"></div><div class="name" id="name-right"></div>
+  <div class="rack" id="rack-left"></div><div class="name" id="name-left"></div>
+  <div id="white-tile"></div>
+  <div id="board"></div>
+  <div id="side">
+    <div>تلعب على أي طرف؟</div>
+    <button onclick="playTile('left')">الأيسر</button>
+    <button onclick="playTile('right')">الأيمن</button>
+  </div>
+  <button id="draw" onclick="drawTile()">اسحب حجر</button>
+  <div class="rack" id="rack-me"></div>
+  <div id="toast">دورك</div>
+
+  <div id="lobby">
+    <h1>🎲 دومينو</h1>
+    <div id="players"></div>
+    <button onclick="addFriend()">➕ أضف صديق</button>
+    <button id="start-btn" onclick="startGame()">ابدأ اللعب</button>
+    <p id="lobby-note"></p>
+  </div>
 </div>
-<button id="draw" onclick="drawTile()">اسحب حجر</button>
-<h3>أحجارك</h3>
-<div id="hand"></div>
 
 <script>
 const tg = window.Telegram.WebApp;
 tg.expand();
 const params = new URLSearchParams(location.search);
-const room = params.get('room');
-const user = tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : prompt('اكتب رقمك للتجربة');
-let selected = null;
+let room = params.get('room');
+const tgUser = tg.initDataUnsafe.user;
+const user = tgUser ? tgUser.id : prompt('اكتب رقمك للتجربة');
+const myName = tgUser ? tgUser.first_name : 'أنا';
 let state = null;
+let selected = null;
+let wasMyTurn = false;
 
-function tileHtml(t, cls, onclick){
-  return `<div class="tile ${cls||''}" ${onclick?`onclick="${onclick}"`:''}><span>${t[0]}</span><span>${t[1]}</span></div>`;
-}
-
-async function load(){
-  const r = await fetch(`/api/state?room=${room}&user=${user}`);
-  state = await r.json();
-  if(state.error){ document.getElementById('status').textContent = state.error; return; }
-  document.getElementById('status').textContent = state.message;
-  document.getElementById('board').innerHTML =
-    state.board.length ? state.board.map(t=>tileHtml(t)).join('') : 'الطاولة فاضية، العب أول حجر';
-  document.getElementById('hand').innerHTML =
-    state.hand.map((t,i)=>tileHtml(t, state.playable.includes(i)?'playable':'', `choose(${i})`)).join('');
-  document.getElementById('draw').style.display = state.my_turn && !state.winner ? 'inline-block' : 'none';
-}
-
-function choose(i){
-  if(!state.my_turn) return alert('مو دورك');
-  if(!state.playable.includes(i)) return alert('هذا الحجر ما يناسب الطرفين');
-  selected = state.hand[i];
-  if(state.board.length && selected.includes(state.left) && selected.includes(state.right) && state.left !== state.right){
-    document.getElementById('side').style.display='block';
-  } else {
-    playTile(state.board.length && selected.includes(state.left) && !selected.includes(state.right) ? 'left' : 'right');
-  }
-}
-
-async function playTile(side){
-  document.getElementById('side').style.display='none';
-  await fetch('/api/play',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({room:room,user:user,tile:selected,side:side})});
-  load();
-}
-
-async function drawTile(){
-  await fetch('/api/draw',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({room:room,user:user})});
-  load();
-}
-
-load();
-setInterval(load, 2000);
-</script>
-</body>
-</html>
+const pipMap = {
+  0:[], 1:[4], 2:[0,8], 3:[0,4,
