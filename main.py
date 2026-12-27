@@ -19,17 +19,19 @@ DOMAIN = os.getenv(
     "https://dominobot-production.up.railway.app"
 ).rstrip("/")
 
+BOT_USERNAME = "Domin_osbot"
+
 rooms = {}
 
 
 def error(message, status=400):
     return JSONResponse(
-        {"error": message},
+        {"detail": message},
         status_code=status
     )
 
 
-# التحقق من هوية مستخدم تيليجرام
+# التحقق من بيانات Telegram
 def verify_telegram(request):
 
     if not TOKEN:
@@ -40,7 +42,7 @@ def verify_telegram(request):
     )
 
     if not raw:
-        return None, "افتح اللعبة من داخل بوت تيليجرام"
+        return None, "افتح اللعبة من داخل Telegram"
 
     try:
         data = dict(
@@ -73,12 +75,12 @@ def verify_telegram(request):
             calculated_hash,
             received_hash
         ):
-            return None, "فشل التحقق من حساب تيليجرام"
+            return None, "فشل التحقق من حساب Telegram"
 
         auth_date = int(data.get("auth_date", "0"))
 
         if time.time() - auth_date > 86400:
-            return None, "انتهت صلاحية الجلسة"
+            return None, "انتهت صلاحية الجلسة، أغلق اللعبة وافتحها مجدداً"
 
         user_data = json.loads(data["user"])
 
@@ -88,17 +90,11 @@ def verify_telegram(request):
         }, None
 
     except Exception:
-        return None, "بيانات تيليجرام غير صالحة"
-
-
-async def get_body(request):
-    try:
-        return await request.json()
-    except Exception:
-        return {}
+        return None, "بيانات Telegram غير صالحة"
 
 
 def authenticate(request):
+
     user, message = verify_telegram(request)
 
     if message:
@@ -107,7 +103,15 @@ def authenticate(request):
     return user, None
 
 
-# إنشاء رقم الغرفة
+async def get_body(request):
+
+    try:
+        return await request.json()
+    except Exception:
+        return {}
+
+
+# إنشاء رمز الغرفة
 def new_code():
 
     while True:
@@ -123,7 +127,20 @@ def new_code():
             return code
 
 
-# إنشاء لاعب
+# رابط الدعوة الذي يفتح البوت داخل Telegram
+def invite_link(code):
+
+    return (
+        f"https://t.me/{BOT_USERNAME}"
+        f"?start={code}"
+    )
+
+
+def game_link(code):
+
+    return f"{DOMAIN}/game?room={code}"
+
+
 def new_player(user):
 
     return {
@@ -136,7 +153,6 @@ def new_player(user):
     }
 
 
-# مجموع نقاط الأحجار المتبقية
 def hand_points(player):
 
     return sum(
@@ -156,7 +172,6 @@ def deal(room, first=False, starter=0):
         for b in range(a, 7)
     ]
 
-    # استبعاد حجر 0-0 في حالة 3 لاعبين
     if number == 3:
         tiles.remove([0, 0])
 
@@ -165,6 +180,7 @@ def deal(room, first=False, starter=0):
     count = 9 if number == 3 else 7
 
     for player in room["players"]:
+
         player["hand"] = [
             tiles.pop()
             for _ in range(count)
@@ -180,7 +196,6 @@ def deal(room, first=False, starter=0):
     room["turn"] = starter % number
     room["deadline"] = time.time() + 10
 
-    # أول جولة تبدأ بحامل الشيش
     if first:
 
         for index, player in enumerate(room["players"]):
@@ -209,35 +224,39 @@ def end_round(room, winner_index, blocked=False):
         room["team_scores"][winning_team] += points
 
         for player in room["players"]:
+
             player["score"] = room["team_scores"][player["team"]]
 
         winners = [
-            i
-            for i, player in enumerate(room["players"])
+            i for i, player in enumerate(room["players"])
             if player["team"] == winning_team
         ]
 
         if room["team_scores"][winning_team] >= 100:
 
             room["match_winner"] = (
-                "الفريق الفائز: "
-                + winner["name"]
-                + " وزميله"
+                "الفريق الأول" if winning_team == 0
+                else "الفريق الثاني"
             )
 
     else:
 
-        points = sum(
+        opponents_points = sum(
             hand_points(player)
             for i, player in enumerate(room["players"])
             if i != winner_index
         )
 
         if blocked:
+
             points = max(
                 0,
-                points - hand_points(winner)
+                opponents_points - hand_points(winner)
             )
+
+        else:
+
+            points = opponents_points
 
         winner["score"] += points
 
@@ -256,24 +275,14 @@ def end_round(room, winner_index, blocked=False):
         room["results"].append({
 
             "name": player["name"],
-
             "score": player["score"],
-
             "rounds": player["rounds"],
-
             "rounds_won": player["rounds"],
-
-            "gained": (
-                points if index in winners else 0
-            ),
-
+            "gained": points if index in winners else 0,
             "remaining": [
-                list(tile)
-                for tile in player["hand"]
+                list(tile) for tile in player["hand"]
             ],
-
             "winner": index in winners,
-
             "team": player["team"]
         })
 
@@ -288,7 +297,6 @@ def end_round(room, winner_index, blocked=False):
     )
 
 
-# الانتقال للاعب التالي
 def advance(room):
 
     room["turn"] = (
@@ -296,22 +304,6 @@ def advance(room):
     ) % len(room["players"])
 
     room["deadline"] = time.time() + 10
-
-
-# التحقق من إمكانية وضع الحجر
-def can_play(room, tile):
-
-    if not room["board"]:
-
-        if room["first_round"]:
-            return tile == [6, 6]
-
-        return True
-
-    left = room["board"][0][0]
-    right = room["board"][-1][1]
-
-    return left in tile or right in tile
 
 
 # وضع الحجر
@@ -325,10 +317,9 @@ def play_tile(room, index, tile, side):
     if not room["board"]:
 
         if room["first_round"] and tile != [6, 6]:
-            return "الجولة الأولى تبدأ بالشيش 6-6"
+            return "الجولة الأولى تبدأ بحجر 6-6"
 
         player["hand"].remove(tile)
-
         room["board"] = [tile[:]]
 
     elif side == "L":
@@ -336,14 +327,12 @@ def play_tile(room, index, tile, side):
         end = room["board"][0][0]
 
         if end not in tile:
-            return "الحجر لا يركب يساراً"
+            return "الحجر لا يناسب الطرف الأيسر"
 
         player["hand"].remove(tile)
 
         other = (
-            tile[1]
-            if tile[0] == end
-            else tile[0]
+            tile[1] if tile[0] == end else tile[0]
         )
 
         room["board"].insert(
@@ -351,24 +340,26 @@ def play_tile(room, index, tile, side):
             [other, end]
         )
 
-    else:
+    elif side == "R":
 
         end = room["board"][-1][1]
 
         if end not in tile:
-            return "الحجر لا يركب يميناً"
+            return "الحجر لا يناسب الطرف الأيمن"
 
         player["hand"].remove(tile)
 
         other = (
-            tile[1]
-            if tile[0] == end
-            else tile[0]
+            tile[1] if tile[0] == end else tile[0]
         )
 
         room["board"].append(
             [end, other]
         )
+
+    else:
+
+        return "طرف اللعب غير صالح"
 
     room["passes"] = 0
 
@@ -425,9 +416,7 @@ def draw_or_pass(room, index):
 
                 winner_index = min(
                     range(len(room["players"])),
-                    key=lambda i: hand_points(
-                        room["players"][i]
-                    )
+                    key=lambda i: hand_points(room["players"][i])
                 )
 
             end_round(
@@ -441,16 +430,13 @@ def draw_or_pass(room, index):
             advance(room)
 
 
-# انتهاء الوقت
+# فحص انتهاء الوقت
 def check_timeout(room):
 
     if not room["started"]:
         return
 
-    if room["round_over"]:
-        return
-
-    if room["match_winner"]:
+    if room["round_over"] or room["match_winner"]:
         return
 
     if time.time() <= room["deadline"]:
@@ -458,14 +444,12 @@ def check_timeout(room):
 
     index = room["turn"]
 
-    # في أربع لاعبين يتم تخطي الدور
     if len(room["players"]) == 4:
 
         advance(room)
 
     else:
 
-        # في لاعبين أو ثلاثة يسحب حجراً
         draw_or_pass(room, index)
 
 
@@ -479,7 +463,7 @@ def home():
     if not os.path.exists(path):
 
         return HTMLResponse(
-            "ملف اللعبة غير موجود: static/Game.html",
+            "ملف اللعبة غير موجود",
             status_code=500
         )
 
@@ -502,41 +486,27 @@ async def create(request: Request):
     rooms[code] = {
 
         "host": user["id"],
-
-        "players": [
-            new_player(user)
-        ],
-
+        "players": [new_player(user)],
         "started": False,
-
         "board": [],
-
         "boneyard": [],
-
         "turn": 0,
-
         "team_scores": [0, 0],
-
         "round_over": False,
-
         "results": [],
-
         "message": "",
-
         "match_winner": "",
-
         "first_round": True,
-
         "passes": 0,
-
         "deadline": 0,
-
         "next_starter": 0,
-
         "round": 1
     }
 
-    return {"room": code}
+    return {
+        "room": code,
+        "share": invite_link(code)
+    }
 
 
 # الانضمام إلى غرفة
@@ -550,17 +520,14 @@ async def join(request: Request):
 
     data = await get_body(request)
 
-    room = rooms.get(
-        str(data.get("room", "")).upper()
-    )
+    code = str(data.get("room", "")).upper().strip()
+
+    room = rooms.get(code)
 
     if not room:
-        return error("الغرفة غير موجودة", 404)
+        return error("الغرفة غير موجودة أو انتهت صلاحيتها", 404)
 
-    if any(
-        p["id"] == user["id"]
-        for p in room["players"]
-    ):
+    if any(p["id"] == user["id"] for p in room["players"]):
         return {"ok": True}
 
     if room["started"]:
@@ -569,9 +536,7 @@ async def join(request: Request):
     if len(room["players"]) >= 4:
         return error("الغرفة ممتلئة")
 
-    room["players"].append(
-        new_player(user)
-    )
+    room["players"].append(new_player(user))
 
     return {"ok": True}
 
@@ -587,9 +552,9 @@ async def start(request: Request):
 
     data = await get_body(request)
 
-    room = rooms.get(
-        str(data.get("room", "")).upper()
-    )
+    code = str(data.get("room", "")).upper()
+
+    room = rooms.get(code)
 
     if not room:
         return error("الغرفة غير موجودة", 404)
@@ -597,23 +562,21 @@ async def start(request: Request):
     if room["host"] != user["id"]:
         return error("صاحب الغرفة فقط يستطيع البدء", 403)
 
+    if room["started"]:
+        return error("اللعبة بدأت بالفعل")
+
     if len(room["players"]) < 2:
         return error("تحتاج لاعبين على الأقل")
 
     for index, player in enumerate(room["players"]):
 
         player["team"] = 0 if index < 2 else 1
-
         player["score"] = 0
-
         player["rounds"] = 0
 
     room["team_scores"] = [0, 0]
-
     room["match_winner"] = ""
-
     room["round"] = 1
-
     room["started"] = True
 
     deal(room, first=True)
@@ -632,18 +595,15 @@ async def next_round(request: Request):
 
     data = await get_body(request)
 
-    room = rooms.get(
-        str(data.get("room", "")).upper()
-    )
+    code = str(data.get("room", "")).upper()
+
+    room = rooms.get(code)
 
     if not room:
         return error("الغرفة غير موجودة", 404)
 
-    if not any(
-        p["id"] == user["id"]
-        for p in room["players"]
-    ):
-        return error("لست لاعباً في هذه الغرفة", 403)
+    if room["host"] != user["id"]:
+        return error("صاحب الغرفة فقط يستطيع الانتقال للجولة التالية", 403)
 
     if room["round_over"] and not room["match_winner"]:
 
@@ -658,7 +618,7 @@ async def next_round(request: Request):
     return {"ok": True}
 
 
-# إعادة اللعب
+# إعادة اللعبة
 @app.post("/api/restart")
 async def restart(request: Request):
 
@@ -669,9 +629,9 @@ async def restart(request: Request):
 
     data = await get_body(request)
 
-    room = rooms.get(
-        str(data.get("room", "")).upper()
-    )
+    code = str(data.get("room", "")).upper()
+
+    room = rooms.get(code)
 
     if not room:
         return error("الغرفة غير موجودة", 404)
@@ -684,13 +644,10 @@ async def restart(request: Request):
         for player in room["players"]:
 
             player["score"] = 0
-
             player["rounds"] = 0
 
         room["team_scores"] = [0, 0]
-
         room["match_winner"] = ""
-
         room["round"] = 1
 
         deal(room, first=True)
@@ -709,9 +666,9 @@ async def api_play(request: Request):
 
     data = await get_body(request)
 
-    room = rooms.get(
-        str(data.get("room", "")).upper()
-    )
+    code = str(data.get("room", "")).upper()
+
+    room = rooms.get(code)
 
     if not room:
         return error("الغرفة غير موجودة", 404)
@@ -726,7 +683,10 @@ async def api_play(request: Request):
         -1
     )
 
-    if index < 0 or index != room["turn"] or room["round_over"]:
+    if index < 0:
+        return error("لست لاعباً في هذه الغرفة", 403)
+
+    if index != room["turn"] or room["round_over"]:
         return error("ليس دورك")
 
     try:
@@ -740,10 +700,7 @@ async def api_play(request: Request):
 
         return error("الحجر غير صالح")
 
-    if len(tile) != 2 or any(
-        x < 0 or x > 6
-        for x in tile
-    ):
+    if len(tile) != 2 or any(x < 0 or x > 6 for x in tile):
         return error("الحجر غير صالح")
 
     message = play_tile(
@@ -770,9 +727,9 @@ async def api_draw(request: Request):
 
     data = await get_body(request)
 
-    room = rooms.get(
-        str(data.get("room", "")).upper()
-    )
+    code = str(data.get("room", "")).upper()
+
+    room = rooms.get(code)
 
     if not room:
         return error("الغرفة غير موجودة", 404)
@@ -787,7 +744,10 @@ async def api_draw(request: Request):
         -1
     )
 
-    if index < 0 or index != room["turn"] or room["round_over"]:
+    if index < 0:
+        return error("لست لاعباً في هذه الغرفة", 403)
+
+    if index != room["turn"] or room["round_over"]:
         return error("ليس دورك")
 
     draw_or_pass(room, index)
@@ -804,10 +764,12 @@ def state(request: Request, room: str):
     if auth_error:
         return auth_error
 
-    game = rooms.get(room.upper())
+    code = room.upper()
+
+    game = rooms.get(code)
 
     if not game:
-        return error("الغرفة غير موجودة", 404)
+        return error("الغرفة غير موجودة أو انتهت صلاحيتها", 404)
 
     check_timeout(game)
 
@@ -820,7 +782,7 @@ def state(request: Request, room: str):
     )
 
     if my_index < 0:
-        return error("لست لاعباً في هذه الغرفة", 403)
+        return error("لم تنضم إلى هذه الغرفة بعد", 403)
 
     left = (
         game["board"][0][0]
@@ -834,10 +796,8 @@ def state(request: Request, room: str):
 
     return {
 
-        "room": room.upper(),
-
+        "room": code,
         "host": game["host"] == user["id"],
-
         "started": game["started"],
 
         "players": [
@@ -863,7 +823,6 @@ def state(request: Request, room: str):
         ],
 
         "board": game["board"],
-
         "boneyard": len(game["boneyard"]),
 
         "my_turn": (
@@ -883,15 +842,10 @@ def state(request: Request, room: str):
         ) if game["started"] else 0,
 
         "round": game["round"],
-
         "round_over": game["round_over"],
-
         "results": game["results"],
-
         "message": game["message"],
-
         "match_winner": game["match_winner"],
-
         "first_round": game["first_round"],
 
         "first_move": (
@@ -900,16 +854,13 @@ def state(request: Request, room: str):
         ),
 
         "left": left,
-
         "right": right,
 
-        "share": (
-            f"{DOMAIN}/game?room={room.upper()}"
-        )
+        "share": invite_link(code)
     }
 
 
-# استقبال رسائل البوت
+# استقبال رسائل Telegram
 @app.post("/webhook")
 async def webhook(request: Request):
 
@@ -917,59 +868,82 @@ async def webhook(request: Request):
 
     message = data.get("message") or {}
 
-    chat = (
-        message.get("chat") or {}
-    ).get("id")
+    chat = (message.get("chat") or {}).get("id")
 
     text = message.get("text") or ""
 
-    if chat and text.startswith("/start") and TOKEN:
+    if not chat or not text.startswith("/start"):
+        return {"ok": True}
 
-        payload = {
+    parts = text.split(maxsplit=1)
 
-            "chat_id": chat,
+    code = ""
 
-            "text": (
-                "أهلاً بك في الدومينو 🎲\n"
-                "اضغط الزر لفتح اللعبة."
-            ),
+    if len(parts) > 1:
+        code = parts[1].strip().upper()
 
-            "reply_markup": {
+    if code and code not in rooms:
+        code = ""
 
-                "inline_keyboard": [[
+    if code:
 
-                    {
-                        "text": "العب الدومينو",
-
-                        "web_app": {
-                            "url": DOMAIN + "/game"
-                        }
-                    }
-
-                ]]
-            }
-        }
-
-        request_data = urllib.request.Request(
-
-            f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-
-            data=json.dumps(payload).encode(),
-
-            headers={
-                "Content-Type": "application/json"
-            }
+        message_text = (
+            "🎉 تمت دعوتك إلى غرفة دومينو!\n"
+            "اضغط الزر أدناه لفتح اللعبة والانضمام تلقائياً."
         )
 
-        try:
+        url = game_link(code)
 
-            urllib.request.urlopen(
-                request_data,
-                timeout=10
-            ).read()
+    else:
 
-        except Exception:
-            pass
+        message_text = (
+            "أهلاً بك في لعبة الدومينو!\n"
+            "اضغط الزر أدناه لفتح اللعبة."
+        )
+
+        url = DOMAIN + "/game"
+
+    payload = {
+
+        "chat_id": chat,
+        "text": message_text,
+
+        "reply_markup": {
+
+            "inline_keyboard": [[
+
+                {
+                    "text": "العب الدومينو 🁣",
+                    "web_app": {
+                        "url": url
+                    }
+                }
+
+            ]]
+        }
+    }
+
+    request_data = urllib.request.Request(
+
+        f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+
+        data=json.dumps(payload).encode(),
+
+        headers={
+            "Content-Type": "application/json"
+        }
+    )
+
+    try:
+
+        urllib.request.urlopen(
+            request_data,
+            timeout=10
+        ).read()
+
+    except Exception as e:
+
+        print("Telegram sendMessage error:", e)
 
     return {"ok": True}
 
@@ -982,13 +956,28 @@ def setup():
 
         try:
 
-            urllib.request.urlopen(
+            payload = json.dumps({
+                "url": DOMAIN + "/webhook"
+            }).encode()
 
-                f"https://api.telegram.org/bot{TOKEN}/setWebhook?url={DOMAIN}/webhook",
+            request_data = urllib.request.Request(
 
+                f"https://api.telegram.org/bot{TOKEN}/setWebhook",
+
+                data=payload,
+
+                headers={
+                    "Content-Type": "application/json"
+                }
+            )
+
+            response = urllib.request.urlopen(
+                request_data,
                 timeout=10
+            )
 
-            ).read()
+            print("Webhook:", response.read().decode())
 
-        except Exception:
-            pass
+        except Exception as e:
+
+            print("Webhook setup error:", e)
