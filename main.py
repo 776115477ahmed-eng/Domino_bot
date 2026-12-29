@@ -922,3 +922,75 @@ async def health():
         "status": "ok",
         "rooms": len(rooms)
     }
+# =========================
+# Telegram Webhook
+# =========================
+
+import urllib.request
+import urllib.parse
+
+
+def telegram_send_message(chat_id, text, reply_markup=None):
+    if not BOT_TOKEN:
+        return
+
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+
+    data = {
+        "chat_id": chat_id,
+        "text": text
+    }
+
+    if reply_markup:
+        data["reply_markup"] = json.dumps(reply_markup)
+
+    request = urllib.request.Request(
+        url,
+        data=urllib.parse.urlencode(data).encode(),
+        method="POST"
+    )
+
+    try:
+        urllib.request.urlopen(request, timeout=15)
+    except Exception as e:
+        print("Telegram send error:", str(e))
+
+
+@app.post("/telegram/webhook")
+async def telegram_webhook(request: Request):
+    update = await request.json()
+
+    message = update.get("message", {})
+    chat = message.get("chat", {})
+    chat_id = chat.get("id")
+
+    if not chat_id:
+        return {"ok": True}
+
+    text = message.get("text", "")
+
+    if text == "/start" or text.startswith("/start "):
+        keyboard = {
+            "inline_keyboard": [[
+                {
+                    "text": "🎲 العب الدومينو",
+                    "web_app": {
+                        "url": DOMAIN
+                    }
+                }
+            ]]
+        }
+
+        telegram_send_message(
+            chat_id,
+            "مرحباً بك في لعبة الدومينو! 🎲\nاضغط الزر لفتح اللعبة.",
+            keyboard
+        )
+
+    else:
+        telegram_send_message(
+            chat_id,
+            "للبدء اضغط /start"
+        )
+
+    return {"ok": True}
