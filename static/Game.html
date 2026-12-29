@@ -11,11 +11,8 @@
 <style>
 :root {
     --green: #075b3c;
-    --green-dark: #043c2b;
-    --green-light: #0c7650;
+    --dark: #043c2b;
     --gold: #f5c451;
-    --white: #fff;
-    --text: #f8f8f8;
 }
 
 * {
@@ -26,9 +23,10 @@
 body {
     margin: 0;
     background: #062f24;
-    color: var(--text);
+    color: white;
     font-family: Arial, sans-serif;
     min-height: 100vh;
+    touch-action: pan-y;
 }
 
 button {
@@ -41,14 +39,13 @@ button {
     width: 100%;
     max-width: 900px;
     margin: auto;
-    padding: 12px;
+    padding: 10px;
 }
 
 .header {
     display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    align-items: center;
     margin-bottom: 12px;
 }
 
@@ -168,7 +165,7 @@ input {
 
 .board-wrapper {
     width: 100%;
-    height: 390px;
+    height: 350px;
     overflow: auto;
     background: #075337;
     border: 5px solid #a7783b;
@@ -176,6 +173,7 @@ input {
     position: relative;
     box-shadow: inset 0 0 15px #002719;
     direction: ltr;
+    overscroll-behavior: contain;
 }
 
 .board-stage {
@@ -195,17 +193,12 @@ input {
     pointer-events: none;
 }
 
-.board-tile {
-    position: absolute;
-    transform-origin: center center;
-}
-
-/* حجر الدومينو */
+/* الأحجار */
 
 .domino {
     width: 72px;
     height: 36px;
-    background: linear-gradient(145deg, #ffffff, #e7e7e7);
+    background: linear-gradient(145deg, #fff, #e7e7e7);
     border: 1px solid #a7a7a7;
     border-radius: 6px;
     display: flex;
@@ -213,6 +206,9 @@ input {
     overflow: hidden;
     box-shadow: 0 2px 4px rgba(0,0,0,.4);
     direction: ltr;
+    flex-shrink: 0;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .domino.vertical {
@@ -263,8 +259,9 @@ input {
     background: #080808;
     border-radius: 50%;
     flex: 0 0 7px;
-    box-shadow: 0 0 1px #000;
 }
+
+/* أحجار اليد */
 
 .hand-area {
     margin-top: 12px;
@@ -285,19 +282,95 @@ input {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 8px;
+    gap: 9px;
     min-height: 75px;
     direction: ltr;
+    padding: 8px 2px;
 }
 
 .hand .domino {
-    cursor: pointer;
-    transition: transform .15s, outline .15s;
+    cursor: grab;
+    touch-action: none;
+    transition: transform .12s;
+}
+
+.hand .domino:active {
+    cursor: grabbing;
 }
 
 .hand .domino.selected {
     outline: 3px solid var(--gold);
-    transform: translateY(-7px);
+    transform: translateY(-5px);
+}
+
+.hand .domino.dragging-source {
+    opacity: .25;
+}
+
+/* حجر السحب المتحرك */
+
+.drag-ghost {
+    position: fixed;
+    z-index: 99999;
+    pointer-events: none;
+    transform: translate(-50%, -50%) scale(1.12);
+    opacity: .95;
+    box-shadow: 0 8px 20px rgba(0,0,0,.55);
+}
+
+/* مناطق الإفلات */
+
+.drop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    direction: ltr;
+    pointer-events: none;
+}
+
+.drop-zone {
+    width: 50%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px dashed rgba(255,255,255,.6);
+    background: rgba(0,0,0,.25);
+    color: white;
+    font-size: 19px;
+    font-weight: bold;
+    text-shadow: 0 2px 5px #000;
+    pointer-events: auto;
+    transition: background .15s;
+}
+
+.drop-zone.active {
+    background: rgba(245,196,81,.45);
+    border-color: var(--gold);
+}
+
+.drop-zone.left {
+    border-radius: 10px 0 0 10px;
+}
+
+.drop-zone.right {
+    border-radius: 0 10px 10px 0;
+}
+
+.drop-hint {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 101;
+    background: rgba(0,0,0,.75);
+    color: white;
+    padding: 8px 13px;
+    border-radius: 20px;
+    font-size: 13px;
+    white-space: nowrap;
+    pointer-events: none;
 }
 
 .controls {
@@ -360,6 +433,10 @@ input {
     .app {
         padding: 8px;
     }
+
+    .drop-zone {
+        font-size: 16px;
+    }
 }
 </style>
 </head>
@@ -372,8 +449,6 @@ input {
         <div class="logo">🎲 دومينو</div>
         <div class="room-label" id="roomLabel">لا توجد غرفة</div>
     </div>
-
-    <!-- شاشة الدخول -->
 
     <section id="lobby" class="panel">
         <h2>🎮 غرفة اللعب</h2>
@@ -402,18 +477,21 @@ input {
         </button>
     </section>
 
-    <!-- شاشة اللعبة -->
-
     <section id="game" class="hidden">
 
         <div class="panel">
             <div class="score-box" id="scoreBox"></div>
-            <div class="status" id="gameStatus">انتظر بدء اللعبة</div>
+
+            <div class="status" id="gameStatus">
+                انتظر بدء اللعبة
+            </div>
+
             <div class="status">
                 الوقت المتبقي:
                 <span class="timer" id="timer">10</span>
                 ثانية
             </div>
+
             <div class="players" id="gamePlayers"></div>
         </div>
 
@@ -422,20 +500,23 @@ input {
         </div>
 
         <div class="hand-area">
-            <div class="hand-title">أحجارك</div>
+            <div class="hand-title">أحجارك - اسحب الحجر إلى الجهة التي تريدها</div>
+
             <div class="hand" id="myHand"></div>
 
             <div class="controls">
-                <button class="btn" id="playLeft" onclick="playTile('left')" disabled>
+                <button class="btn" id="playLeft"
+                    onclick="playSelected('L')" disabled>
                     ⬅️ الطرف الأيسر
                 </button>
 
-                <button class="btn" id="playRight" onclick="playTile('right')" disabled>
+                <button class="btn" id="playRight"
+                    onclick="playSelected('R')" disabled>
                     الطرف الأيمن ➡️
                 </button>
 
                 <button class="btn secondary" onclick="drawTile()">
-                    اسحب حجراً
+                    اسحب حجراً من المخزون
                 </button>
 
                 <button class="btn secondary" onclick="nextTurn()">
@@ -460,24 +541,22 @@ input {
 
 <script>
 const tg = window.Telegram && window.Telegram.WebApp
-    ? window.Telegram.WebApp
-    : null;
+    ? window.Telegram.WebApp : null;
 
 if (tg) {
     tg.ready();
     tg.expand();
 }
 
-const API = "";
 const BOT_USERNAME = "Domin_osbot";
+const initData = tg ? tg.initData : "";
 
 let roomCode = "";
 let state = null;
 let selectedTile = null;
 let refreshTimer = null;
-let lastMessage = "";
-
-const initData = tg ? tg.initData : "";
+let dragState = null;
+let sendingMove = false;
 
 function haptic(type = "light") {
     try {
@@ -488,13 +567,13 @@ function haptic(type = "light") {
 }
 
 function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
+    return String(value ?? "").replace(/[&<>"']/g, c => ({
         "&": "&amp;",
         "<": "&lt;",
         ">": "&gt;",
         '"': "&quot;",
         "'": "&#039;"
-    })[char]);
+    })[c]);
 }
 
 async function api(path, method = "GET", data = null) {
@@ -510,9 +589,10 @@ async function api(path, method = "GET", data = null) {
         options.body = JSON.stringify(data);
     }
 
-    const response = await fetch(API + path, options);
+    const response = await fetch(path, options);
 
     let result;
+
     try {
         result = await response.json();
     } catch (e) {
@@ -520,7 +600,7 @@ async function api(path, method = "GET", data = null) {
     }
 
     if (!response.ok) {
-        throw new Error(result.detail || result.message || "حدث خطأ في الخادم");
+        throw new Error(result.detail || result.message || "حدث خطأ");
     }
 
     return result;
@@ -533,7 +613,6 @@ function showMessage(id, message) {
 
 function getRoomFromURL() {
     const params = new URLSearchParams(location.search);
-
     let code = params.get("room");
 
     if (!code && tg && tg.initDataUnsafe) {
@@ -560,18 +639,20 @@ async function createRoom() {
         document.getElementById("roomInput").value = roomCode;
 
         await refreshState();
-        haptic("medium");
 
         showMessage("lobbyMessage", "تم إنشاء الغرفة بنجاح");
+        haptic("medium");
+
     } catch (error) {
         showMessage("lobbyMessage", error.message);
     }
 }
 
-/* الانضمام إلى غرفة */
+/* الانضمام */
 
 async function joinRoom() {
-    const code = document.getElementById("roomInput").value.trim().toUpperCase();
+    const code = document.getElementById("roomInput")
+        .value.trim().toUpperCase();
 
     if (!code) {
         showMessage("lobbyMessage", "أدخل رمز الغرفة أولاً");
@@ -585,16 +666,15 @@ async function joinRoomByCode(code) {
     try {
         showMessage("lobbyMessage", "جارٍ الانضمام...");
 
-        await api("/api/join", "POST", {
-            room: code
-        });
+        await api("/api/join", "POST", { room: code });
 
         roomCode = code;
 
         await refreshState();
-        haptic("medium");
 
         showMessage("lobbyMessage", "تم الانضمام إلى الغرفة");
+        haptic("medium");
+
     } catch (error) {
         showMessage("lobbyMessage", error.message);
     }
@@ -624,28 +704,24 @@ function inviteFriend() {
 
 async function startGame() {
     try {
-        await api("/api/start", "POST", {
-            room: roomCode
-        });
-
-        haptic("medium");
+        await api("/api/start", "POST", { room: roomCode });
         await refreshState();
+        haptic("medium");
     } catch (error) {
         showMessage("lobbyMessage", error.message);
     }
 }
 
-/* تحديث حالة اللعبة */
+/* تحديث الحالة */
 
 async function refreshState() {
     if (!roomCode) return;
 
     try {
-        const result = await api(
+        state = await api(
             "/api/state?room=" + encodeURIComponent(roomCode)
         );
 
-        state = result;
         renderState();
 
     } catch (error) {
@@ -654,7 +730,7 @@ async function refreshState() {
     }
 }
 
-/* رسم الحالة */
+/* عرض الحالة */
 
 function renderState() {
     if (!state) return;
@@ -662,19 +738,27 @@ function renderState() {
     document.getElementById("roomLabel").textContent =
         "الغرفة: " + roomCode;
 
-    const players = Array.isArray(state.players) ? state.players : [];
+    const players = Array.isArray(state.players)
+        ? state.players : [];
 
     const started = !!state.started;
 
-    document.getElementById("lobby").classList.toggle("hidden", started);
-    document.getElementById("game").classList.toggle("hidden", !started);
+    document.getElementById("lobby")
+        .classList.toggle("hidden", started);
+
+    document.getElementById("game")
+        .classList.toggle("hidden", !started);
 
     renderPlayers(players, "lobbyPlayers");
     renderPlayers(players, "gamePlayers");
 
     const startButton = document.getElementById("startButton");
 
-    startButton.classList.toggle("hidden", started || !state.host);
+    startButton.classList.toggle(
+        "hidden",
+        started || !state.host
+    );
+
     startButton.disabled = players.length < 2;
 
     document.getElementById("inviteButton")
@@ -686,53 +770,29 @@ function renderState() {
     renderHand();
     renderScores(players);
 
-    const seconds = state.seconds_left ?? state.seconds ?? 10;
-
     document.getElementById("timer").textContent =
-        Math.max(0, Number(seconds));
+        Math.max(0, Number(state.seconds_left ?? 10));
 
-    const status = state.message ||
-        (state.my_turn ? "دورك الآن" : "انتظر دورك");
+    document.getElementById("gameStatus").textContent =
+        state.message || (state.my_turn ? "دورك الآن" : "انتظر دورك");
 
-    document.getElementById("gameStatus").textContent = status;
-
-    if (state.my_turn) {
-        haptic("light");
-    }
-
-    const canPlay = !!state.my_turn &&
-        !state.round_over &&
-        !state.match_winner;
-
-    document.getElementById("playLeft").disabled =
-        !canPlay || selectedTile === null;
-
-    document.getElementById("playRight").disabled =
-        !canPlay || selectedTile === null;
-
-    document.getElementById("gameMessage").textContent =
-        state.round_over
-            ? "انتهت الجولة"
-            : state.match_winner
-                ? "انتهت المباراة"
-                : "";
+    updatePlayButtons();
 }
 
 function renderPlayers(players, elementId) {
     const container = document.getElementById(elementId);
-
     container.innerHTML = "";
 
-    players.forEach((player, index) => {
+    players.forEach(player => {
         const item = document.createElement("div");
 
-        item.className = "player" + (player.turn ? " active" : "");
-
-        const name = escapeHTML(player.name || "لاعب");
+        item.className = "player" + (
+            player.turn ? " active" : ""
+        );
 
         item.innerHTML = `
             <div class="player-name">
-                ${player.me ? "👑 " : ""}${name}
+                ${player.me ? "👑 " : ""}${escapeHTML(player.name)}
             </div>
             <div class="player-info">
                 الأحجار: ${Number(player.count ?? 0)}
@@ -746,10 +806,9 @@ function renderPlayers(players, elementId) {
 
 function renderScores(players) {
     const box = document.getElementById("scoreBox");
-
     box.innerHTML = "";
 
-    players.forEach((player, index) => {
+    players.forEach(player => {
         const item = document.createElement("div");
 
         item.textContent =
@@ -760,7 +819,7 @@ function renderScores(players) {
     });
 }
 
-/* أنماط نقاط الدومينو */
+/* نقاط الأحجار */
 
 const pipPatterns = {
     0: [],
@@ -793,14 +852,13 @@ function createHalf(number) {
     return half;
 }
 
-/* إنشاء حجر */
-
 function createDomino(tile, vertical = false) {
     const domino = document.createElement("div");
 
-    domino.className = "domino" + (vertical ? " vertical" : "");
+    domino.className = "domino" +
+        (vertical ? " vertical" : "");
 
-    if (!Array.isArray(tile) || tile.length < 2) {
+    if (!Array.isArray(tile) || tile.length !== 2) {
         tile = [0, 0];
     }
 
@@ -814,34 +872,31 @@ function createDomino(tile, vertical = false) {
 
 function renderBoard() {
     const stage = document.getElementById("boardStage");
-
     stage.innerHTML = "";
 
     const board = Array.isArray(state.board) ? state.board : [];
-
     const layout = Array.isArray(state.board_layout)
-        ? state.board_layout
-        : [];
+        ? state.board_layout : [];
 
     if (!board.length) {
-        stage.innerHTML =
-            '<div style="position:absolute;top:280px;left:450px;color:#d7ebdf;font-size:18px">ابدأ بوضع أول حجر</div>';
         return;
     }
 
     board.forEach((tile, index) => {
         const position = layout[index] || {};
 
-        const x = Number(position.x ?? (100 + (index % 12) * 78));
-        const y = Number(position.y ?? (250 + Math.floor(index / 12) * 55));
-
+        const x = Number(position.x ?? (100 + index * 74));
+        const y = Number(position.y ?? 300);
         const vertical = !!position.vertical;
 
         const holder = document.createElement("div");
         holder.className = "board-tile";
 
-        holder.style.left = (x - (vertical ? 18 : 36)) + "px";
-        holder.style.top = (y - (vertical ? 36 : 18)) + "px";
+        holder.style.position = "absolute";
+        holder.style.left =
+            (x - (vertical ? 18 : 36)) + "px";
+        holder.style.top =
+            (y - (vertical ? 36 : 18)) + "px";
 
         const domino = createDomino(tile, vertical);
 
@@ -853,22 +908,12 @@ function renderBoard() {
         holder.appendChild(domino);
         stage.appendChild(holder);
     });
-
-    const wrapper = document.getElementById("boardWrapper");
-
-    setTimeout(() => {
-        wrapper.scrollLeft = Math.max(
-            0,
-            (stage.scrollWidth - wrapper.clientWidth) / 2
-        );
-    }, 50);
 }
 
-/* عرض أحجار اللاعب */
+/* عرض اليد وربط السحب */
 
 function renderHand() {
     const handElement = document.getElementById("myHand");
-
     handElement.innerHTML = "";
 
     const hand = Array.isArray(state.hand) ? state.hand : [];
@@ -880,12 +925,19 @@ function renderHand() {
             domino.classList.add("selected");
         }
 
-        domino.onclick = () => {
+        domino.dataset.index = index;
+
+        domino.addEventListener("pointerdown", event => {
+            beginDrag(event, index, domino);
+        });
+
+        domino.addEventListener("click", () => {
+            if (dragState) return;
+
             selectedTile = selectedTile === index ? null : index;
-            haptic("light");
             renderHand();
             updatePlayButtons();
-        };
+        });
 
         handElement.appendChild(domino);
     });
@@ -895,46 +947,266 @@ function renderHand() {
     }
 }
 
+/* تفعيل أزرار اللعب */
+
 function updatePlayButtons() {
-    const canPlay = !!state &&
+    const enabled = !!state &&
         !!state.my_turn &&
         !state.round_over &&
         !state.match_winner &&
-        selectedTile !== null;
+        selectedTile !== null &&
+        !sendingMove;
 
-    document.getElementById("playLeft").disabled = !canPlay;
-    document.getElementById("playRight").disabled = !canPlay;
+    document.getElementById("playLeft").disabled = !enabled;
+    document.getElementById("playRight").disabled = !enabled;
 }
 
-/* لعب حجر */
+/* إنشاء مناطق الإفلات */
 
-async function playTile(side) {
-    if (selectedTile === null || !state) return;
+function showDropZones() {
+    removeDropZones();
+
+    const wrapper = document.getElementById("boardWrapper");
+
+    const overlay = document.createElement("div");
+    overlay.className = "drop-overlay";
+    overlay.id = "dropOverlay";
+
+    const left = document.createElement("div");
+    left.className = "drop-zone left";
+    left.dataset.side = "L";
+    left.textContent = "⬅ الطرف الأيسر";
+
+    const right = document.createElement("div");
+    right.className = "drop-zone right";
+    right.dataset.side = "R";
+    right.textContent = "الطرف الأيمن ➡";
+
+    const hint = document.createElement("div");
+    hint.className = "drop-hint";
+    hint.textContent = "أفلت الحجر في الجهة المطلوبة";
+
+    overlay.appendChild(left);
+    overlay.appendChild(right);
+    overlay.appendChild(hint);
+
+    wrapper.appendChild(overlay);
+}
+
+function removeDropZones() {
+    const old = document.getElementById("dropOverlay");
+    if (old) old.remove();
+}
+
+/* بدء السحب */
+
+function beginDrag(event, index, source) {
+    if (!state || !state.my_turn || sendingMove) return;
+
+    event.preventDefault();
+
+    const tile = state.hand[index];
+    if (!tile) return;
+
+    selectedTile = index;
+
+    const ghost = createDomino(tile);
+
+    ghost.classList.add("drag-ghost");
+    document.body.appendChild(ghost);
+
+    const rect = source.getBoundingClientRect();
+
+    dragState = {
+        index,
+        tile,
+        source,
+        ghost,
+        startX: event.clientX,
+        startY: event.clientY,
+        moved: false
+    };
+
+    source.classList.add("dragging-source");
+
+    ghost.style.left = event.clientX + "px";
+    ghost.style.top = event.clientY + "px";
+
+    showDropZones();
+
+    moveGhost(event.clientX, event.clientY);
+
+    haptic("light");
+
+    document.addEventListener("pointermove", onDragMove, {
+        passive: false
+    });
+
+    document.addEventListener("pointerup", onDragEnd);
+    document.addEventListener("pointercancel", cancelDrag);
+}
+
+function moveGhost(x, y) {
+    if (!dragState) return;
+
+    dragState.ghost.style.left = x + "px";
+    dragState.ghost.style.top = y + "px";
+}
+
+/* تحريك الحجر */
+
+function onDragMove(event) {
+    if (!dragState) return;
+
+    event.preventDefault();
+
+    const dx = event.clientX - dragState.startX;
+    const dy = event.clientY - dragState.startY;
+
+    if (Math.abs(dx) + Math.abs(dy) > 5) {
+        dragState.moved = true;
+    }
+
+    moveGhost(event.clientX, event.clientY);
+
+    const zones = document.querySelectorAll(".drop-zone");
+
+    zones.forEach(zone => zone.classList.remove("active"));
+
+    const target = document.elementFromPoint(
+        event.clientX,
+        event.clientY
+    );
+
+    const zone = target ? target.closest(".drop-zone") : null;
+
+    if (zone) {
+        zone.classList.add("active");
+    }
+}
+
+/* إنهاء السحب والإفلات */
+
+async function onDragEnd(event) {
+    if (!dragState) return;
+
+    const target = document.elementFromPoint(
+        event.clientX,
+        event.clientY
+    );
+
+    let side = null;
+
+    if (target) {
+        const zone = target.closest(".drop-zone");
+
+        if (zone) {
+            side = zone.dataset.side;
+        }
+    }
+
+    // احتياط: إذا أفلت المستخدم داخل الميدان خارج المنطقة،
+    // نحدد الجهة حسب نصف الشاشة.
+    if (!side && dragState.moved) {
+        const wrapper = document.getElementById("boardWrapper");
+        const rect = wrapper.getBoundingClientRect();
+
+        if (
+            event.clientX >= rect.left &&
+            event.clientX <= rect.right &&
+            event.clientY >= rect.top &&
+            event.clientY <= rect.bottom
+        ) {
+            side = event.clientX <
+                rect.left + rect.width / 2 ? "L" : "R";
+        }
+    }
+
+    const index = dragState.index;
+    const moved = dragState.moved;
+
+    cleanupDrag();
+
+    if (side && moved) {
+        await sendPlay(index, side);
+    } else {
+        selectedTile = index;
+        renderHand();
+        updatePlayButtons();
+    }
+}
+
+function cancelDrag() {
+    if (!dragState) return;
+
+    cleanupDrag();
+    renderHand();
+    updatePlayButtons();
+}
+
+function cleanupDrag() {
+    if (!dragState) return;
+
+    dragState.source.classList.remove("dragging-source");
+
+    if (dragState.ghost) {
+        dragState.ghost.remove();
+    }
+
+    dragState = null;
+
+    removeDropZones();
+
+    document.removeEventListener("pointermove", onDragMove);
+    document.removeEventListener("pointerup", onDragEnd);
+    document.removeEventListener("pointercancel", cancelDrag);
+}
+
+/* اللعب بالسحب أو بالأزرار */
+
+async function sendPlay(index, side) {
+    if (sendingMove || !state || !state.my_turn) return;
 
     const hand = Array.isArray(state.hand) ? state.hand : [];
+    const tile = hand[index];
 
-    if (!hand[selectedTile]) return;
+    if (!tile) return;
 
-    const tile = hand[selectedTile];
+    sendingMove = true;
+    updatePlayButtons();
 
     try {
         await api("/api/play", "POST", {
             room: roomCode,
             tile: tile,
-            side: side
+            side: side === "L" ? "left" : "right"
         });
 
         selectedTile = null;
         haptic("medium");
 
+        showMessage("gameMessage", "تم وضع الحجر بنجاح");
+
         await refreshState();
 
     } catch (error) {
         showMessage("gameMessage", error.message);
+        selectedTile = index;
+        await refreshState();
+
+    } finally {
+        sendingMove = false;
+        updatePlayButtons();
     }
 }
 
-/* سحب حجر */
+async function playSelected(side) {
+    if (selectedTile === null) return;
+
+    await sendPlay(selectedTile, side);
+}
+
+/* سحب حجر من المخزون */
 
 async function drawTile() {
     try {
@@ -985,30 +1257,7 @@ async function restartGame() {
     }
 }
 
-/* فتح رابط الدعوة تلقائياً */
-
-async function checkInviteLink() {
-    const code = getRoomFromURL();
-
-    if (code) {
-        document.getElementById("roomInput").value = code;
-        await joinRoomByCode(code);
-    }
-}
-
-/* التحديث التلقائي */
-
-function startAutoRefresh() {
-    if (refreshTimer) {
-        clearInterval(refreshTimer);
-    }
-
-    refreshTimer = setInterval(() => {
-        if (roomCode) {
-            refreshState();
-        }
-    }, 2000);
-}
+/* فتح رابط الدعوة */
 
 async function init() {
     roomCode = getRoomFromURL();
@@ -1018,7 +1267,15 @@ async function init() {
         await joinRoomByCode(roomCode);
     }
 
-    startAutoRefresh();
+    if (refreshTimer) {
+        clearInterval(refreshTimer);
+    }
+
+    refreshTimer = setInterval(() => {
+        if (roomCode && !dragState && !sendingMove) {
+            refreshState();
+        }
+    }, 2000);
 }
 
 init();
