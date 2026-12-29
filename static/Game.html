@@ -1,18 +1,22 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
-
 <head>
-
 <meta charset="UTF-8">
-
-<meta name="viewport"
-content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#073d2b">
 <title>لعبة الدومينو</title>
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <style>
+:root {
+    --green: #075b3c;
+    --green-dark: #043c2b;
+    --green-light: #0c7650;
+    --gold: #f5c451;
+    --white: #fff;
+    --text: #f8f8f8;
+}
 
 * {
     box-sizing: border-box;
@@ -21,51 +25,51 @@ content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable
 
 body {
     margin: 0;
-    padding: 0;
+    background: #062f24;
+    color: var(--text);
     font-family: Arial, sans-serif;
-    background: #123c2c;
-    color: white;
-    overflow-x: hidden;
+    min-height: 100vh;
 }
 
 button {
     border: 0;
-    border-radius: 10px;
-    padding: 12px 18px;
-    font-size: 15px;
-    font-weight: bold;
     cursor: pointer;
+    font-family: inherit;
 }
 
-button:disabled {
-    opacity: .45;
+.app {
+    width: 100%;
+    max-width: 900px;
+    margin: auto;
+    padding: 12px;
 }
 
 .header {
-    height: 55px;
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 9px;
-    background: #09291e;
-    font-size: 21px;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.logo {
+    font-size: 22px;
     font-weight: bold;
+    color: var(--gold);
 }
 
-.domino-icon {
-    font-size: 27px;
-}
-
-.page {
-    padding: 12px;
-    max-width: 800px;
-    margin: auto;
+.room-label {
+    background: #124b38;
+    border: 1px solid #31765b;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 13px;
 }
 
 .panel {
-    background: #174b37;
-    border: 1px solid #39795b;
-    border-radius: 13px;
+    background: #0a4935;
+    border: 1px solid #1d7655;
+    border-radius: 14px;
     padding: 14px;
     margin-bottom: 12px;
 }
@@ -74,157 +78,146 @@ button:disabled {
     display: none !important;
 }
 
-.title {
+h2 {
+    margin: 4px 0 14px;
+    font-size: 20px;
     text-align: center;
-    font-size: 18px;
-    font-weight: bold;
-    margin-bottom: 12px;
 }
 
 input {
     width: 100%;
+    background: #063b2b;
+    color: white;
+    border: 1px solid #398267;
+    border-radius: 10px;
     padding: 13px;
-    border-radius: 9px;
-    border: 1px solid #777;
-    font-size: 17px;
-    text-align: center;
+    font-size: 16px;
+    outline: none;
     margin-bottom: 10px;
-}
-
-.primary {
-    background: #e9b84b;
-    color: #17251c;
-}
-
-.secondary {
-    background: #286b4c;
-    color: white;
-    border: 1px solid #65a681;
-}
-
-.danger {
-    background: #a83d3d;
-    color: white;
-}
-
-.full {
-    width: 100%;
-    margin-top: 8px;
-}
-
-.room-code {
     text-align: center;
-    font-size: 25px;
-    letter-spacing: 4px;
-    font-weight: bold;
-    color: #f5cf70;
-    margin: 12px;
 }
 
-.player-list {
+.btn {
+    background: var(--gold);
+    color: #302407;
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 15px;
+    font-weight: bold;
+    width: 100%;
+    margin-top: 7px;
+}
+
+.btn.secondary {
+    background: #17694c;
+    color: white;
+    border: 1px solid #4b9b79;
+}
+
+.btn:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.players {
     display: grid;
+    grid-template-columns: repeat(2, 1fr);
     gap: 8px;
 }
 
 .player {
-    background: #0e3527;
-    border-radius: 9px;
+    background: #073b2b;
+    border: 1px solid #286b50;
+    border-radius: 10px;
     padding: 10px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+    min-height: 58px;
+    font-size: 13px;
+}
+
+.player.active {
+    border: 2px solid var(--gold);
+    background: #15543c;
 }
 
 .player-name {
     font-weight: bold;
+    margin-bottom: 5px;
 }
 
 .player-info {
+    color: #d2e8dc;
     font-size: 12px;
-    color: #d1e3d8;
 }
 
-#gameArea {
-    background: #17633f;
-    border: 7px solid #704321;
-    border-radius: 20px;
-    padding: 10px;
-    min-height: 420px;
-    position: relative;
-    box-shadow: inset 0 0 20px #092d1d;
-}
-
-.seat {
-    min-height: 45px;
+.status {
     text-align: center;
-    padding: 5px;
-}
-
-.seat-name {
-    font-size: 13px;
-    font-weight: bold;
-}
-
-.seat-count {
-    font-size: 11px;
-    color: #e6d9b0;
-}
-
-.seat.turn {
-    color: #ffdf75;
+    padding: 10px;
+    border-radius: 10px;
+    background: #063b2b;
+    margin: 10px 0;
+    font-size: 14px;
 }
 
 .timer {
-    text-align: center;
-    font-size: 22px;
+    color: var(--gold);
     font-weight: bold;
-    color: #ffe08a;
-    padding: 5px;
+    font-size: 18px;
 }
 
-.board-area {
-    height: 245px;
+/* ميدان اللعب */
+
+.board-wrapper {
     width: 100%;
+    height: 390px;
     overflow: auto;
-    direction: ltr;
-    background: rgba(0,0,0,.15);
-    border-radius: 12px;
+    background: #075337;
+    border: 5px solid #a7783b;
+    border-radius: 16px;
     position: relative;
-    touch-action: pan-x pan-y;
-    overscroll-behavior: contain;
+    box-shadow: inset 0 0 15px #002719;
+    direction: ltr;
 }
 
-.board {
+.board-stage {
+    width: 1200px;
+    height: 600px;
     position: relative;
-    min-width: 100%;
-    min-height: 100%;
-    direction: ltr;
+    background:
+        radial-gradient(ellipse at center, #0b7049 0%, #075337 65%, #06432f 100%);
+}
+
+.board-stage:before {
+    content: "";
+    position: absolute;
+    inset: 12px;
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 12px;
+    pointer-events: none;
 }
 
 .board-tile {
     position: absolute;
-    transform: translate(-50%, -50%);
-    z-index: 2;
+    transform-origin: center center;
 }
 
+/* حجر الدومينو */
+
 .domino {
-    width: 66px;
-    height: 34px;
-    flex: 0 0 auto;
-    background: #fffdf4;
-    border: 1px solid #c6c2b5;
-    border-radius: 5px;
+    width: 72px;
+    height: 36px;
+    background: linear-gradient(145deg, #ffffff, #e7e7e7);
+    border: 1px solid #a7a7a7;
+    border-radius: 6px;
     display: flex;
-    align-items: center;
-    justify-content: space-around;
-    padding: 2px;
-    box-shadow: 0 2px 4px #092d1d;
-    position: relative;
+    flex-direction: row;
+    overflow: hidden;
+    box-shadow: 0 2px 4px rgba(0,0,0,.4);
+    direction: ltr;
 }
 
 .domino.vertical {
-    width: 34px;
-    height: 66px;
+    width: 36px;
+    height: 72px;
     flex-direction: column;
 }
 
@@ -234,8 +227,9 @@ input {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     grid-template-rows: repeat(3, 1fr);
-    padding: 3px;
+    padding: 2px;
     position: relative;
+    min-width: 0;
 }
 
 .domino.vertical .half {
@@ -243,263 +237,220 @@ input {
     height: 50%;
 }
 
-.divider {
-    width: 1px;
-    height: 85%;
-    background: #777;
+.half:first-child {
+    border-right: 1px solid #999;
 }
 
-.domino.vertical .divider {
-    width: 85%;
-    height: 1px;
+.domino.vertical .half:first-child {
+    border-right: 0;
+    border-bottom: 1px solid #999;
+}
+
+.half > div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
 }
 
 .pip {
-    width: 5px;
-    height: 5px;
-    background: #111;
+    display: block;
+    width: 7px;
+    height: 7px;
+    min-width: 7px;
+    min-height: 7px;
+    background: #080808;
     border-radius: 50%;
-    align-self: center;
-    justify-self: center;
+    flex: 0 0 7px;
+    box-shadow: 0 0 1px #000;
+}
+
+.hand-area {
+    margin-top: 12px;
+    background: #0a4935;
+    border: 1px solid #287454;
+    border-radius: 14px;
+    padding: 12px 8px;
 }
 
 .hand-title {
     text-align: center;
     font-weight: bold;
-    margin: 10px 0;
+    color: var(--gold);
+    margin-bottom: 10px;
 }
 
 .hand {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 7px;
-    padding: 8px 2px;
-    min-height: 60px;
+    gap: 8px;
+    min-height: 75px;
+    direction: ltr;
 }
 
 .hand .domino {
     cursor: pointer;
+    transition: transform .15s, outline .15s;
 }
 
 .hand .domino.selected {
-    border: 3px solid #f5c84e;
-    transform: translateY(-5px);
+    outline: 3px solid var(--gold);
+    transform: translateY(-7px);
 }
 
 .controls {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
     gap: 8px;
     margin-top: 10px;
 }
 
-.status {
+.controls .btn {
+    margin: 0;
+}
+
+.message {
     text-align: center;
-    padding: 10px;
-    color: #ffe39b;
-    font-size: 14px;
-    min-height: 25px;
+    color: #ffe6a0;
+    font-size: 13px;
+    padding: 8px;
+    min-height: 28px;
 }
 
-.side-choice {
+.score-box {
     display: flex;
+    justify-content: space-around;
     gap: 8px;
-    justify-content: center;
-    margin-top: 10px;
+    text-align: center;
+    font-size: 13px;
 }
 
-.side-choice button {
+.score-box div {
+    background: #063b2b;
+    border-radius: 8px;
+    padding: 9px;
     flex: 1;
 }
 
-.score {
-    color: #f8d67e;
-    font-size: 12px;
-}
-
-.board-hint {
-    text-align: center;
-    font-size: 11px;
-    color: #d4e9d9;
-    padding: 5px;
-}
-
-@media(max-width: 380px) {
+@media (max-width: 480px) {
+    .board-wrapper {
+        height: 320px;
+    }
 
     .domino {
-        width: 57px;
-        height: 31px;
+        width: 64px;
+        height: 32px;
     }
 
-    #gameArea {
-        padding: 6px;
+    .domino.vertical {
+        width: 32px;
+        height: 64px;
     }
 
-    .board-area {
-        height: 220px;
+    .pip {
+        width: 6px;
+        height: 6px;
+        min-width: 6px;
+        min-height: 6px;
+        flex-basis: 6px;
     }
 
+    .app {
+        padding: 8px;
+    }
 }
-
 </style>
-
 </head>
 
 <body>
 
-<div class="header">
-    <span class="domino-icon">🁣</span>
-    <span>لعبة الدومينو</span>
-</div>
+<div class="app">
 
-<div class="page">
+    <div class="header">
+        <div class="logo">🎲 دومينو</div>
+        <div class="room-label" id="roomLabel">لا توجد غرفة</div>
+    </div>
 
-    <!-- الصفحة الرئيسية -->
+    <!-- شاشة الدخول -->
 
-    <section id="homeScreen" class="panel">
+    <section id="lobby" class="panel">
+        <h2>🎮 غرفة اللعب</h2>
 
-        <div class="title">مرحباً بك في الدومينو</div>
-
-        <button class="primary full" onclick="createRoom()">
+        <button class="btn" onclick="createRoom()">
             إنشاء غرفة جديدة
         </button>
 
-        <hr style="border-color:#39795b;margin:18px 0">
+        <input id="roomInput" placeholder="أدخل رمز الغرفة">
 
-        <input
-            id="roomInput"
-            placeholder="أدخل رمز الغرفة"
-            maxlength="6"
-        >
-
-        <button class="secondary full" onclick="joinRoom()">
+        <button class="btn secondary" onclick="joinRoom()">
             الانضمام إلى غرفة
         </button>
 
-        <div id="homeMessage" class="status"></div>
+        <div class="message" id="lobbyMessage"></div>
 
-    </section>
+        <h3>اللاعبون</h3>
+        <div id="lobbyPlayers" class="players"></div>
 
-
-    <!-- غرفة الانتظار -->
-
-    <section id="lobbyScreen" class="panel hidden">
-
-        <div class="title">🏠 غرفة الانتظار</div>
-
-        <div class="room-code" id="roomCode"></div>
-
-        <div id="lobbyPlayers" class="player-list"></div>
-
-        <button class="primary full" onclick="inviteFriend()">
-            دعوة صديق
-        </button>
-
-        <button
-            id="startButton"
-            class="secondary full hidden"
-            onclick="startGame()"
-        >
+        <button id="startButton" class="btn hidden" onclick="startGame()">
             ابدأ اللعبة
         </button>
 
-        <div id="lobbyMessage" class="status"></div>
-
+        <button id="inviteButton" class="btn secondary hidden" onclick="inviteFriend()">
+            ادعُ صديقاً
+        </button>
     </section>
 
+    <!-- شاشة اللعبة -->
 
-    <!-- شاشة اللعب -->
-
-    <section id="gameScreen" class="hidden">
-
-        <div id="gameArea">
-
-            <div class="seat" id="topSeat"></div>
-
-            <div class="timer" id="timer">
-                ⏱ 10
-            </div>
-
-            <div class="board-area" id="boardArea">
-
-                <div class="board" id="board"></div>
-
-            </div>
-
-            <div class="board-hint">
-                يمكنك تحريك الميدان يميناً ويساراً
-            </div>
-
-            <div class="seat" id="sideSeats"></div>
-
-            <div class="seat" id="bottomSeat"></div>
-
-        </div>
+    <section id="game" class="hidden">
 
         <div class="panel">
-
-            <div class="hand-title">
-                أحجارك
+            <div class="score-box" id="scoreBox"></div>
+            <div class="status" id="gameStatus">انتظر بدء اللعبة</div>
+            <div class="status">
+                الوقت المتبقي:
+                <span class="timer" id="timer">10</span>
+                ثانية
             </div>
-
-            <div class="hand" id="hand"></div>
-
-            <div class="side-choice hidden" id="sideChoice">
-
-                <button class="secondary"
-                    onclick="playSelected('L')">
-                    الطرف الأيسر
-                </button>
-
-                <button class="secondary"
-                    onclick="playSelected('R')">
-                    الطرف الأيمن
-                </button>
-
-            </div>
-
-            <div class="controls">
-
-                <button class="primary" onclick="drawTile()">
-                    اسحب حجر
-                </button>
-
-                <button class="secondary" onclick="refreshGame()">
-                    تحديث
-                </button>
-
-            </div>
-
-            <div id="gameMessage" class="status"></div>
-
+            <div class="players" id="gamePlayers"></div>
         </div>
 
-    </section>
+        <div class="board-wrapper" id="boardWrapper">
+            <div class="board-stage" id="boardStage"></div>
+        </div>
 
+        <div class="hand-area">
+            <div class="hand-title">أحجارك</div>
+            <div class="hand" id="myHand"></div>
 
-    <!-- نتيجة الجولة -->
+            <div class="controls">
+                <button class="btn" id="playLeft" onclick="playTile('left')" disabled>
+                    ⬅️ الطرف الأيسر
+                </button>
 
-    <section id="resultScreen" class="panel hidden">
+                <button class="btn" id="playRight" onclick="playTile('right')" disabled>
+                    الطرف الأيمن ➡️
+                </button>
 
-        <div class="title">🏆 نتيجة الجولة</div>
+                <button class="btn secondary" onclick="drawTile()">
+                    اسحب حجراً
+                </button>
 
-        <div id="resultMessage" class="status"></div>
+                <button class="btn secondary" onclick="nextTurn()">
+                    تمرير الدور
+                </button>
+            </div>
 
-        <button
-            id="nextRoundButton"
-            class="primary full"
-            onclick="nextRound()"
-        >
-            الجولة التالية
+            <div class="message" id="gameMessage"></div>
+        </div>
+
+        <button class="btn secondary" onclick="refreshState()">
+            تحديث اللعبة
         </button>
 
-        <button
-            id="restartButton"
-            class="secondary full hidden"
-            onclick="restartGame()"
-        >
+        <button class="btn secondary" onclick="restartGame()">
             إعادة المباراة
         </button>
 
@@ -507,1365 +458,570 @@ input {
 
 </div>
 
-
 <script>
+const tg = window.Telegram && window.Telegram.WebApp
+    ? window.Telegram.WebApp
+    : null;
 
-// =====================================
-// إعداد Telegram
-// =====================================
-
-const tg = window.Telegram.WebApp;
-
-tg.ready();
-tg.expand();
-
-let currentRoom = "";
-
-let gameState = null;
-
-let selectedTile = null;
-
-let selectedIndex = -1;
-
-let pollTimer = null;
-
-let timerInterval = null;
-
-let lastStateMessage = "";
-
-let refreshing = false;
+if (tg) {
+    tg.ready();
+    tg.expand();
+}
 
 const API = "";
+const BOT_USERNAME = "Domin_osbot";
 
+let roomCode = "";
+let state = null;
+let selectedTile = null;
+let refreshTimer = null;
+let lastMessage = "";
 
-// =====================================
-// الاتصال بالخادم
-// =====================================
+const initData = tg ? tg.initData : "";
 
-function telegramHeaders() {
-
-    return {
-
-        "Content-Type": "application/json",
-
-        "X-Telegram-Init-Data": tg.initData || ""
-
-    };
-
+function haptic(type = "light") {
+    try {
+        if (tg && tg.HapticFeedback) {
+            tg.HapticFeedback.impactOccurred(type);
+        }
+    } catch (e) {}
 }
-
-
-async function apiGet(url) {
-
-    const response = await fetch(API + url, {
-
-        method: "GET",
-
-        headers: telegramHeaders()
-
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-
-        throw new Error(
-            data.detail ||
-            data.message ||
-            "حدث خطأ في الاتصال"
-        );
-
-    }
-
-    return data;
-
-}
-
-
-async function apiPost(url, body = {}) {
-
-    const response = await fetch(API + url, {
-
-        method: "POST",
-
-        headers: telegramHeaders(),
-
-        body: JSON.stringify(body)
-
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-
-        throw new Error(
-            data.detail ||
-            data.message ||
-            "حدث خطأ في العملية"
-        );
-
-    }
-
-    return data;
-
-}
-
-
-// =====================================
-// عرض الصفحات
-// =====================================
-
-function showScreen(id) {
-
-    [
-
-        "homeScreen",
-
-        "lobbyScreen",
-
-        "gameScreen",
-
-        "resultScreen"
-
-    ].forEach(screen => {
-
-        document.getElementById(screen)
-            .classList.add("hidden");
-
-    });
-
-    document.getElementById(id)
-        .classList.remove("hidden");
-
-}
-
-
-function setMessage(id, message) {
-
-    document.getElementById(id).textContent =
-        message || "";
-
-}
-
-
-function getErrorMessage(error) {
-
-    return error.message ||
-        "حدث خطأ غير متوقع";
-
-}
-
-
-// =====================================
-// حماية النصوص
-// =====================================
 
 function escapeHTML(value) {
-
-    return String(value || "")
-
-        .replace(/&/g, "&amp;")
-
-        .replace(/</g, "&lt;")
-
-        .replace(/>/g, "&gt;")
-
-        .replace(/"/g, "&quot;")
-
-        .replace(/'/g, "&#039;");
-
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
 }
 
+async function api(path, method = "GET", data = null) {
+    const options = {
+        method,
+        headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": initData
+        }
+    };
 
-// =====================================
-// إنشاء غرفة
-// =====================================
+    if (data !== null) {
+        options.body = JSON.stringify(data);
+    }
 
-async function createRoom() {
+    const response = await fetch(API + path, options);
 
+    let result;
     try {
-
-        setMessage(
-            "homeMessage",
-            "جارٍ إنشاء الغرفة..."
-        );
-
-        const data = await apiPost(
-            "/api/create",
-            {}
-        );
-
-        currentRoom = data.room || data.code;
-
-        if (!currentRoom) {
-
-            throw new Error(
-                "لم يصل رمز الغرفة من الخادم"
-            );
-
-        }
-
-        await refreshGame();
-
-    } catch (error) {
-
-        setMessage(
-            "homeMessage",
-            getErrorMessage(error)
-        );
-
+        result = await response.json();
+    } catch (e) {
+        throw new Error("تعذر قراءة استجابة الخادم");
     }
 
+    if (!response.ok) {
+        throw new Error(result.detail || result.message || "حدث خطأ في الخادم");
+    }
+
+    return result;
 }
 
-
-// =====================================
-// الانضمام إلى غرفة
-// =====================================
-
-async function joinRoom() {
-
-    const code = document.getElementById(
-        "roomInput"
-    ).value.trim().toUpperCase();
-
-    if (!code) {
-
-        setMessage(
-            "homeMessage",
-            "أدخل رمز الغرفة أولاً"
-        );
-
-        return;
-
-    }
-
-    try {
-
-        setMessage(
-            "homeMessage",
-            "جارٍ الانضمام..."
-        );
-
-        await apiPost(
-            "/api/join",
-            {
-                room: code
-            }
-        );
-
-        currentRoom = code;
-
-        await refreshGame();
-
-    } catch (error) {
-
-        setMessage(
-            "homeMessage",
-            getErrorMessage(error)
-        );
-
-    }
-
+function showMessage(id, message) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = message || "";
 }
 
-
-// =====================================
-// تحديث حالة اللعبة
-// =====================================
-
-async function refreshGame() {
-
-    if (!currentRoom || refreshing) return;
-
-    refreshing = true;
-
-    try {
-
-        const data = await apiGet(
-            "/api/state?room=" +
-            encodeURIComponent(currentRoom)
-        );
-
-        gameState = data;
-
-        renderGame();
-
-    } catch (error) {
-
-        setMessage(
-            "gameMessage",
-            getErrorMessage(error)
-        );
-
-    } finally {
-
-        refreshing = false;
-
-    }
-
-}
-
-
-// =====================================
-// بدء المباراة
-// =====================================
-
-async function startGame() {
-
-    try {
-
-        await apiPost(
-            "/api/start",
-            {
-                room: currentRoom
-            }
-        );
-
-        await refreshGame();
-
-    } catch (error) {
-
-        setMessage(
-            "lobbyMessage",
-            getErrorMessage(error)
-        );
-
-    }
-
-}
-
-
-// =====================================
-// الجولة التالية
-// =====================================
-
-async function nextRound() {
-
-    try {
-
-        await apiPost(
-            "/api/next",
-            {
-                room: currentRoom
-            }
-        );
-
-        await refreshGame();
-
-    } catch (error) {
-
-        setMessage(
-            "resultMessage",
-            getErrorMessage(error)
-        );
-
-    }
-
-}
-
-
-// =====================================
-// إعادة المباراة
-// =====================================
-
-async function restartGame() {
-
-    try {
-
-        await apiPost(
-            "/api/restart",
-            {
-                room: currentRoom
-            }
-        );
-
-        await refreshGame();
-
-    } catch (error) {
-
-        setMessage(
-            "resultMessage",
-            getErrorMessage(error)
-        );
-
-    }
-
-}
-
-
-// =====================================
-// دعوة صديق
-// =====================================
-
-function inviteFriend() {
-
-    if (!currentRoom) return;
-
-    const botUsername = "Domin_osbot";
-
-    const inviteUrl =
-        "https://t.me/" +
-        botUsername +
-        "?start=" +
-        encodeURIComponent(currentRoom);
-
-    const shareUrl =
-        "https://t.me/share/url?url=" +
-        encodeURIComponent(inviteUrl) +
-        "&text=" +
-        encodeURIComponent(
-            "🎲 تعال العب معي دومينو!"
-        );
-
-    tg.openTelegramLink(shareUrl);
-
-}
-
-
-// =====================================
-// أنماط نقاط الدومينو
-// =====================================
-
-const pipPatterns = {
-
-    0: [],
-
-    1: [4],
-
-    2: [0, 8],
-
-    3: [0, 4, 8],
-
-    4: [0, 2, 6, 8],
-
-    5: [0, 2, 4, 6, 8],
-
-    6: [0, 2, 3, 5, 6, 8]
-
-};
-
-
-// =====================================
-// رسم نصف الحجر
-// =====================================
-
-function createHalf(number) {
-
-    const half = document.createElement("div");
-
-    half.className = "half";
-
-    const positions =
-        pipPatterns[Number(number)] || [];
-
-    for (let i = 0; i < 9; i++) {
-
-        const cell =
-            document.createElement("div");
-
-        if (positions.includes(i)) {
-
-            const pip =
-                document.createElement("span");
-
-            pip.className = "pip";
-
-            cell.appendChild(pip);
-
-        }
-
-        half.appendChild(cell);
-
-    }
-
-    return half;
-
-}
-
-
-// =====================================
-// رسم حجر كامل
-// =====================================
-
-function createDomino(tile, vertical = false) {
-
-    const domino =
-        document.createElement("div");
-
-    domino.className = "domino";
-
-    if (vertical) {
-
-        domino.classList.add("vertical");
-
-    }
-
-    domino.appendChild(
-        createHalf(tile[0])
-    );
-
-    const divider =
-        document.createElement("div");
-
-    divider.className = "divider";
-
-    domino.appendChild(divider);
-
-    domino.appendChild(
-        createHalf(tile[1])
-    );
-
-    return domino;
-
-}
-
-
-// =====================================
-// عرض غرفة الانتظار
-// =====================================
-
-function renderLobby() {
-
-    document.getElementById(
-        "roomCode"
-    ).textContent = currentRoom;
-
-    const container =
-        document.getElementById(
-            "lobbyPlayers"
-        );
-
-    container.innerHTML = "";
-
-    gameState.players.forEach(
-        (player, index) => {
-
-            const item =
-                document.createElement("div");
-
-            item.className = "player";
-
-            const name =
-                document.createElement("div");
-
-            name.className = "player-name";
-
-            name.textContent =
-                player.name +
-                (index === 0 ? " 👑" : "");
-
-            const info =
-                document.createElement("div");
-
-            info.className = "player-info";
-
-            info.textContent =
-                player.count + " أحجار";
-
-            const right =
-                document.createElement("div");
-
-            right.className = "player-info";
-
-            right.textContent =
-                player.me ? "أنت" : "لاعب";
-
-            const left =
-                document.createElement("div");
-
-            left.appendChild(name);
-
-            left.appendChild(info);
-
-            item.appendChild(left);
-
-            item.appendChild(right);
-
-            container.appendChild(item);
-
-        }
-    );
-
-    const startButton =
-        document.getElementById(
-            "startButton"
-        );
-
-    if (gameState.host) {
-
-        startButton.classList.remove("hidden");
-
-        startButton.disabled =
-            gameState.players.length < 2;
-
-    } else {
-
-        startButton.classList.add("hidden");
-
-    }
-
-    setMessage(
-        "lobbyMessage",
-        "بانتظار اللاعبين للانضمام..."
-    );
-
-}
-
-
-// =====================================
-// عرض مقاعد اللاعبين
-// =====================================
-
-function renderSeats() {
-
-    const players = gameState.players;
-
-    const top =
-        document.getElementById("topSeat");
-
-    const bottom =
-        document.getElementById("bottomSeat");
-
-    const sides =
-        document.getElementById("sideSeats");
-
-    top.innerHTML = "";
-
-    bottom.innerHTML = "";
-
-    sides.innerHTML = "";
-
-    players.forEach(player => {
-
-        const seat =
-            document.createElement("div");
-
-        seat.className = "seat";
-
-        if (player.turn) {
-
-            seat.classList.add("turn");
-
-        }
-
-        const name =
-            document.createElement("div");
-
-        name.className = "seat-name";
-
-        name.textContent =
-            player.name +
-            (player.me ? " (أنت)" : "") +
-            (player.turn ? " 🟡" : "");
-
-        const count =
-            document.createElement("div");
-
-        count.className = "seat-count";
-
-        count.textContent =
-            "الأحجار: " +
-            player.count +
-            " | نقاط الفريق: " +
-            player.score;
-
-        seat.appendChild(name);
-
-        seat.appendChild(count);
-
-        if (player.seat === "top") {
-
-            top.appendChild(seat);
-
-        } else if (player.seat === "bottom") {
-
-            bottom.appendChild(seat);
-
-        } else {
-
-            sides.appendChild(seat);
-
-        }
-
-    });
-
-}
-
-
-// =====================================
-// عرض أحجار اللاعب
-// =====================================
-
-function renderHand() {
-
-    const container =
-        document.getElementById("hand");
-
-    container.innerHTML = "";
-
-    gameState.hand.forEach(
-        (tile, index) => {
-
-            const domino =
-                createDomino(tile);
-
-            if (selectedIndex === index) {
-
-                domino.classList.add("selected");
-
-            }
-
-            domino.draggable = true;
-
-            domino.addEventListener(
-                "click",
-                () => {
-                    selectTile(index);
-                }
-            );
-
-            domino.addEventListener(
-                "dragstart",
-                event => {
-
-                    event.dataTransfer.setData(
-                        "text/plain",
-                        String(index)
-                    );
-
-                    selectTile(index);
-
-                }
-            );
-
-            container.appendChild(domino);
-
-        }
-    );
-
-}
-
-
-// =====================================
-// اختيار حجر
-// =====================================
-
-function selectTile(index) {
-
-    if (!gameState || !gameState.my_turn) {
-
-        setMessage(
-            "gameMessage",
-            "انتظر دورك للعب"
-        );
-
-        return;
-
-    }
-
-    selectedIndex = index;
-
-    selectedTile = gameState.hand[index];
-
-    renderHand();
-
-    const move =
-        gameState.legal_moves.find(
-            item => item.index === index
-        );
-
-    if (!move || !move.sides.length) {
-
-        document.getElementById(
-            "sideChoice"
-        ).classList.add("hidden");
-
-        setMessage(
-            "gameMessage",
-            "لا يمكن وضع هذا الحجر حالياً"
-        );
-
-        return;
-
-    }
-
-    if (move.sides.length === 1) {
-
-        playSelected(move.sides[0]);
-
-    } else {
-
-        document.getElementById(
-            "sideChoice"
-        ).classList.remove("hidden");
-
-        setMessage(
-            "gameMessage",
-            "اختر الطرف الذي تريد وضع الحجر عنده"
-        );
-
-    }
-
-}
-
-
-// =====================================
-// لعب الحجر
-// =====================================
-
-async function playSelected(side) {
-
-    if (
-        !selectedTile ||
-        selectedIndex < 0
-    ) return;
-
-    try {
-
-        await apiPost(
-            "/api/play",
-            {
-
-                room: currentRoom,
-
-                tile: selectedTile,
-
-                side: side
-
-            }
-        );
-
-        selectedTile = null;
-
-        selectedIndex = -1;
-
-        document.getElementById(
-            "sideChoice"
-        ).classList.add("hidden");
-
-        await refreshGame();
-
-        if (tg.HapticFeedback) {
-
-            tg.HapticFeedback.impactOccurred(
-                "medium"
-            );
-
-        }
-
-    } catch (error) {
-
-        setMessage(
-            "gameMessage",
-            getErrorMessage(error)
-        );
-
-    }
-
-}
-
-
-// =====================================
-// السحب
-// =====================================
-
-async function drawTile() {
-
-    if (!gameState || !gameState.my_turn) {
-
-        setMessage(
-            "gameMessage",
-            "ليس دورك الآن"
-        );
-
-        return;
-
-    }
-
-    try {
-
-        await apiPost(
-            "/api/draw",
-            {
-                room: currentRoom
-            }
-        );
-
-        await refreshGame();
-
-    } catch (error) {
-
-        setMessage(
-            "gameMessage",
-            getErrorMessage(error)
-        );
-
-    }
-
-}
-
-
-// =====================================
-// رسم ميدان الدومينو بالإحداثيات
-// =====================================
-
-function renderBoard() {
-
-    const board =
-        document.getElementById("board");
-
-    const area =
-        document.getElementById("boardArea");
-
-    board.innerHTML = "";
-
-    const tiles =
-        gameState.board || [];
-
-    const layouts =
-        gameState.board_layout || [];
-
-    if (!tiles.length) {
-
-        board.style.width = "100%";
-
-        board.style.height = "100%";
-
-        return;
-
-    }
-
-    const positions = [];
-
-    tiles.forEach((tile, index) => {
-
-        const item = layouts[index];
-
-        if (item) {
-
-            positions.push({
-
-                tile: tile,
-
-                x: Number(item.x || 0),
-
-                y: Number(item.y || 0),
-
-                vertical: Boolean(item.vertical)
-
-            });
-
-        } else {
-
-            positions.push({
-
-                tile: tile,
-
-                x: index * 74,
-
-                y: 100,
-
-                vertical: false
-
-            });
-
-        }
-
-    });
-
-    const padding = 100;
-
-    const minX = Math.min(
-        ...positions.map(p => p.x)
-    );
-
-    const maxX = Math.max(
-        ...positions.map(p => p.x)
-    );
-
-    const minY = Math.min(
-        ...positions.map(p => p.y)
-    );
-
-    const maxY = Math.max(
-        ...positions.map(p => p.y)
-    );
-
-    const width = Math.max(
-        area.clientWidth,
-        maxX - minX + padding * 2 + 70
-    );
-
-    const height = Math.max(
-        area.clientHeight,
-        maxY - minY + padding * 2 + 70
-    );
-
-    board.style.width = width + "px";
-
-    board.style.height = height + "px";
-
-    positions.forEach((item, index) => {
-
-        const domino =
-            createDomino(
-                item.tile,
-                item.vertical
-            );
-
-        const wrapper =
-            document.createElement("div");
-
-        wrapper.className = "board-tile";
-
-        wrapper.style.left =
-            (item.x - minX + padding) + "px";
-
-        wrapper.style.top =
-            (item.y - minY + padding) + "px";
-
-        wrapper.appendChild(domino);
-
-        board.appendChild(wrapper);
-
-    });
-
-    // وضع العرض قرب منتصف الميدان
-    if (tiles.length === 1) {
-
-        area.scrollLeft = Math.max(
-            0,
-            (width - area.clientWidth) / 2
-        );
-
-        area.scrollTop = Math.max(
-            0,
-            (height - area.clientHeight) / 2
-        );
-
-    }
-
-}
-
-
-// =====================================
-// السحب والإفلات على الميدان
-// =====================================
-
-const boardArea =
-    document.getElementById("boardArea");
-
-boardArea.addEventListener(
-    "dragover",
-    event => {
-
-        event.preventDefault();
-
-    }
-);
-
-boardArea.addEventListener(
-    "drop",
-    event => {
-
-        event.preventDefault();
-
-        if (!gameState || !gameState.my_turn) {
-            return;
-        }
-
-        const index = Number(
-            event.dataTransfer.getData(
-                "text/plain"
-            )
-        );
-
-        if (
-            Number.isNaN(index) ||
-            !gameState.hand[index]
-        ) {
-            return;
-        }
-
-        selectedIndex = index;
-
-        selectedTile = gameState.hand[index];
-
-        const rect =
-            boardArea.getBoundingClientRect();
-
-        const middle =
-            rect.left + rect.width / 2;
-
-        const side =
-            event.clientX < middle ? "L" : "R";
-
-        playSelected(side);
-
-    }
-);
-
-
-// =====================================
-// عرض المؤقت
-// =====================================
-
-function renderTimer() {
-
-    const seconds = Number(
-        gameState.seconds_left ??
-        gameState.seconds ??
-        0
-    );
-
-    document.getElementById(
-        "timer"
-    ).textContent = "⏱ " + seconds;
-
-}
-
-
-// =====================================
-// عرض النتيجة
-// =====================================
-
-function renderResult() {
-
-    setMessage(
-        "resultMessage",
-        gameState.message || "انتهت الجولة"
-    );
-
-    const nextButton =
-        document.getElementById(
-            "nextRoundButton"
-        );
-
-    const restartButton =
-        document.getElementById(
-            "restartButton"
-        );
-
-    if (gameState.match_winner !== null) {
-
-        nextButton.classList.add("hidden");
-
-        if (gameState.host) {
-
-            restartButton.classList.remove(
-                "hidden"
-            );
-
-        } else {
-
-            restartButton.classList.add(
-                "hidden"
-            );
-
-        }
-
-    } else {
-
-        restartButton.classList.add("hidden");
-
-        nextButton.classList.toggle(
-            "hidden",
-            !gameState.host
-        );
-
-    }
-
-    showScreen("resultScreen");
-
-}
-
-
-// =====================================
-// عرض اللعبة
-// =====================================
-
-function renderGame() {
-
-    if (!gameState) return;
-
-    if (!gameState.started) {
-
-        showScreen("lobbyScreen");
-
-        renderLobby();
-
-        return;
-
-    }
-
-    if (gameState.round_over) {
-
-        renderResult();
-
-        return;
-
-    }
-
-    showScreen("gameScreen");
-
-    renderSeats();
-
-    renderHand();
-
-    renderBoard();
-
-    renderTimer();
-
-    document.getElementById(
-        "sideChoice"
-    ).classList.add("hidden");
-
-    if (gameState.my_turn) {
-
-        setMessage(
-            "gameMessage",
-            "دورك الآن، اختر حجراً للعب"
-        );
-
-    } else {
-
-        setMessage(
-            "gameMessage",
-            gameState.message ||
-            "انتظر دور اللاعب الآخر"
-        );
-
-    }
-
-}
-
-
-// =====================================
-// التحديث التلقائي
-// =====================================
-
-function startAutoRefresh() {
-
-    if (pollTimer) {
-
-        clearInterval(pollTimer);
-
-    }
-
-    if (timerInterval) {
-
-        clearInterval(timerInterval);
-
-    }
-
-    pollTimer = setInterval(
-        () => {
-
-            if (currentRoom) {
-
-                refreshGame();
-
-            }
-
-        },
-        2000
-    );
-
-    timerInterval = setInterval(
-        () => {
-
-            if (
-                gameState &&
-                gameState.started &&
-                !gameState.round_over
-            ) {
-
-                if (
-                    gameState.seconds_left > 0
-                ) {
-
-                    gameState.seconds_left--;
-
-                }
-
-                renderTimer();
-
-            }
-
-        },
-        1000
-    );
-
-}
-
-
-// =====================================
-// فتح غرفة من رابط الدعوة
-// =====================================
-
-async function checkInviteLink() {
-
-    const params =
-        new URLSearchParams(
-            window.location.search
-        );
+function getRoomFromURL() {
+    const params = new URLSearchParams(location.search);
 
     let code = params.get("room");
 
-    if (
-        !code &&
-        tg.initDataUnsafe
-    ) {
-
-        code =
-            tg.initDataUnsafe.start_param || "";
-
+    if (!code && tg && tg.initDataUnsafe) {
+        code = tg.initDataUnsafe.start_param;
     }
 
-    if (!code) return;
+    return code ? code.trim().toUpperCase() : "";
+}
 
-    code = code.trim().toUpperCase();
+/* إنشاء غرفة */
+
+async function createRoom() {
+    try {
+        showMessage("lobbyMessage", "جارٍ إنشاء الغرفة...");
+
+        const result = await api("/api/create", "POST", {});
+
+        roomCode = result.room || result.code || "";
+
+        if (!roomCode) {
+            throw new Error("لم يصل رمز الغرفة من الخادم");
+        }
+
+        document.getElementById("roomInput").value = roomCode;
+
+        await refreshState();
+        haptic("medium");
+
+        showMessage("lobbyMessage", "تم إنشاء الغرفة بنجاح");
+    } catch (error) {
+        showMessage("lobbyMessage", error.message);
+    }
+}
+
+/* الانضمام إلى غرفة */
+
+async function joinRoom() {
+    const code = document.getElementById("roomInput").value.trim().toUpperCase();
+
+    if (!code) {
+        showMessage("lobbyMessage", "أدخل رمز الغرفة أولاً");
+        return;
+    }
+
+    await joinRoomByCode(code);
+}
+
+async function joinRoomByCode(code) {
+    try {
+        showMessage("lobbyMessage", "جارٍ الانضمام...");
+
+        await api("/api/join", "POST", {
+            room: code
+        });
+
+        roomCode = code;
+
+        await refreshState();
+        haptic("medium");
+
+        showMessage("lobbyMessage", "تم الانضمام إلى الغرفة");
+    } catch (error) {
+        showMessage("lobbyMessage", error.message);
+    }
+}
+
+/* دعوة صديق */
+
+function inviteFriend() {
+    if (!roomCode) return;
+
+    const link = "https://t.me/" + BOT_USERNAME +
+        "?start=" + encodeURIComponent(roomCode);
+
+    const shareURL = "https://t.me/share/url?url=" +
+        encodeURIComponent(link) +
+        "&text=" +
+        encodeURIComponent("🎲 تعال العب معي دومينو!");
+
+    if (tg && tg.openTelegramLink) {
+        tg.openTelegramLink(shareURL);
+    } else {
+        window.open(shareURL, "_blank");
+    }
+}
+
+/* بدء اللعبة */
+
+async function startGame() {
+    try {
+        await api("/api/start", "POST", {
+            room: roomCode
+        });
+
+        haptic("medium");
+        await refreshState();
+    } catch (error) {
+        showMessage("lobbyMessage", error.message);
+    }
+}
+
+/* تحديث حالة اللعبة */
+
+async function refreshState() {
+    if (!roomCode) return;
 
     try {
-
-        await apiPost(
-            "/api/join",
-            {
-                room: code
-            }
+        const result = await api(
+            "/api/state?room=" + encodeURIComponent(roomCode)
         );
 
-        currentRoom = code;
-
-        await refreshGame();
+        state = result;
+        renderState();
 
     } catch (error) {
+        showMessage("gameMessage", error.message);
+        showMessage("lobbyMessage", error.message);
+    }
+}
 
-        setMessage(
-            "homeMessage",
-            getErrorMessage(error)
-        );
+/* رسم الحالة */
 
+function renderState() {
+    if (!state) return;
+
+    document.getElementById("roomLabel").textContent =
+        "الغرفة: " + roomCode;
+
+    const players = Array.isArray(state.players) ? state.players : [];
+
+    const started = !!state.started;
+
+    document.getElementById("lobby").classList.toggle("hidden", started);
+    document.getElementById("game").classList.toggle("hidden", !started);
+
+    renderPlayers(players, "lobbyPlayers");
+    renderPlayers(players, "gamePlayers");
+
+    const startButton = document.getElementById("startButton");
+
+    startButton.classList.toggle("hidden", started || !state.host);
+    startButton.disabled = players.length < 2;
+
+    document.getElementById("inviteButton")
+        .classList.toggle("hidden", started);
+
+    if (!started) return;
+
+    renderBoard();
+    renderHand();
+    renderScores(players);
+
+    const seconds = state.seconds_left ?? state.seconds ?? 10;
+
+    document.getElementById("timer").textContent =
+        Math.max(0, Number(seconds));
+
+    const status = state.message ||
+        (state.my_turn ? "دورك الآن" : "انتظر دورك");
+
+    document.getElementById("gameStatus").textContent = status;
+
+    if (state.my_turn) {
+        haptic("light");
     }
 
+    const canPlay = !!state.my_turn &&
+        !state.round_over &&
+        !state.match_winner;
+
+    document.getElementById("playLeft").disabled =
+        !canPlay || selectedTile === null;
+
+    document.getElementById("playRight").disabled =
+        !canPlay || selectedTile === null;
+
+    document.getElementById("gameMessage").textContent =
+        state.round_over
+            ? "انتهت الجولة"
+            : state.match_winner
+                ? "انتهت المباراة"
+                : "";
 }
 
+function renderPlayers(players, elementId) {
+    const container = document.getElementById(elementId);
 
-// =====================================
-// تشغيل اللعبة
-// =====================================
+    container.innerHTML = "";
 
-async function initialize() {
+    players.forEach((player, index) => {
+        const item = document.createElement("div");
+
+        item.className = "player" + (player.turn ? " active" : "");
+
+        const name = escapeHTML(player.name || "لاعب");
+
+        item.innerHTML = `
+            <div class="player-name">
+                ${player.me ? "👑 " : ""}${name}
+            </div>
+            <div class="player-info">
+                الأحجار: ${Number(player.count ?? 0)}
+                | النقاط: ${Number(player.score ?? 0)}
+            </div>
+        `;
+
+        container.appendChild(item);
+    });
+}
+
+function renderScores(players) {
+    const box = document.getElementById("scoreBox");
+
+    box.innerHTML = "";
+
+    players.forEach((player, index) => {
+        const item = document.createElement("div");
+
+        item.textContent =
+            (player.name || "لاعب") + " : " +
+            Number(player.score ?? 0);
+
+        box.appendChild(item);
+    });
+}
+
+/* أنماط نقاط الدومينو */
+
+const pipPatterns = {
+    0: [],
+    1: [4],
+    2: [0, 8],
+    3: [0, 4, 8],
+    4: [0, 2, 6, 8],
+    5: [0, 2, 4, 6, 8],
+    6: [0, 2, 3, 5, 6, 8]
+};
+
+function createHalf(number) {
+    const value = Math.max(0, Math.min(6, Number(number) || 0));
+
+    const half = document.createElement("div");
+    half.className = "half";
+
+    for (let i = 0; i < 9; i++) {
+        const cell = document.createElement("div");
+
+        if (pipPatterns[value].includes(i)) {
+            const pip = document.createElement("span");
+            pip.className = "pip";
+            cell.appendChild(pip);
+        }
+
+        half.appendChild(cell);
+    }
+
+    return half;
+}
+
+/* إنشاء حجر */
+
+function createDomino(tile, vertical = false) {
+    const domino = document.createElement("div");
+
+    domino.className = "domino" + (vertical ? " vertical" : "");
+
+    if (!Array.isArray(tile) || tile.length < 2) {
+        tile = [0, 0];
+    }
+
+    domino.appendChild(createHalf(tile[0]));
+    domino.appendChild(createHalf(tile[1]));
+
+    return domino;
+}
+
+/* رسم الميدان */
+
+function renderBoard() {
+    const stage = document.getElementById("boardStage");
+
+    stage.innerHTML = "";
+
+    const board = Array.isArray(state.board) ? state.board : [];
+
+    const layout = Array.isArray(state.board_layout)
+        ? state.board_layout
+        : [];
+
+    if (!board.length) {
+        stage.innerHTML =
+            '<div style="position:absolute;top:280px;left:450px;color:#d7ebdf;font-size:18px">ابدأ بوضع أول حجر</div>';
+        return;
+    }
+
+    board.forEach((tile, index) => {
+        const position = layout[index] || {};
+
+        const x = Number(position.x ?? (100 + (index % 12) * 78));
+        const y = Number(position.y ?? (250 + Math.floor(index / 12) * 55));
+
+        const vertical = !!position.vertical;
+
+        const holder = document.createElement("div");
+        holder.className = "board-tile";
+
+        holder.style.left = (x - (vertical ? 18 : 36)) + "px";
+        holder.style.top = (y - (vertical ? 36 : 18)) + "px";
+
+        const domino = createDomino(tile, vertical);
+
+        if (position.rotation) {
+            domino.style.transform =
+                "rotate(" + Number(position.rotation) + "deg)";
+        }
+
+        holder.appendChild(domino);
+        stage.appendChild(holder);
+    });
+
+    const wrapper = document.getElementById("boardWrapper");
+
+    setTimeout(() => {
+        wrapper.scrollLeft = Math.max(
+            0,
+            (stage.scrollWidth - wrapper.clientWidth) / 2
+        );
+    }, 50);
+}
+
+/* عرض أحجار اللاعب */
+
+function renderHand() {
+    const handElement = document.getElementById("myHand");
+
+    handElement.innerHTML = "";
+
+    const hand = Array.isArray(state.hand) ? state.hand : [];
+
+    hand.forEach((tile, index) => {
+        const domino = createDomino(tile);
+
+        if (selectedTile === index) {
+            domino.classList.add("selected");
+        }
+
+        domino.onclick = () => {
+            selectedTile = selectedTile === index ? null : index;
+            haptic("light");
+            renderHand();
+            updatePlayButtons();
+        };
+
+        handElement.appendChild(domino);
+    });
+
+    if (!hand.length) {
+        handElement.textContent = "لا توجد أحجار في يدك";
+    }
+}
+
+function updatePlayButtons() {
+    const canPlay = !!state &&
+        !!state.my_turn &&
+        !state.round_over &&
+        !state.match_winner &&
+        selectedTile !== null;
+
+    document.getElementById("playLeft").disabled = !canPlay;
+    document.getElementById("playRight").disabled = !canPlay;
+}
+
+/* لعب حجر */
+
+async function playTile(side) {
+    if (selectedTile === null || !state) return;
+
+    const hand = Array.isArray(state.hand) ? state.hand : [];
+
+    if (!hand[selectedTile]) return;
+
+    const tile = hand[selectedTile];
+
+    try {
+        await api("/api/play", "POST", {
+            room: roomCode,
+            tile: tile,
+            side: side
+        });
+
+        selectedTile = null;
+        haptic("medium");
+
+        await refreshState();
+
+    } catch (error) {
+        showMessage("gameMessage", error.message);
+    }
+}
+
+/* سحب حجر */
+
+async function drawTile() {
+    try {
+        await api("/api/draw", "POST", {
+            room: roomCode
+        });
+
+        selectedTile = null;
+        await refreshState();
+        haptic("light");
+
+    } catch (error) {
+        showMessage("gameMessage", error.message);
+    }
+}
+
+/* تمرير الدور */
+
+async function nextTurn() {
+    try {
+        await api("/api/next", "POST", {
+            room: roomCode
+        });
+
+        selectedTile = null;
+        await refreshState();
+
+    } catch (error) {
+        showMessage("gameMessage", error.message);
+    }
+}
+
+/* إعادة المباراة */
+
+async function restartGame() {
+    if (!confirm("هل تريد إعادة المباراة؟")) return;
+
+    try {
+        await api("/api/restart", "POST", {
+            room: roomCode
+        });
+
+        selectedTile = null;
+        await refreshState();
+
+    } catch (error) {
+        showMessage("gameMessage", error.message);
+    }
+}
+
+/* فتح رابط الدعوة تلقائياً */
+
+async function checkInviteLink() {
+    const code = getRoomFromURL();
+
+    if (code) {
+        document.getElementById("roomInput").value = code;
+        await joinRoomByCode(code);
+    }
+}
+
+/* التحديث التلقائي */
+
+function startAutoRefresh() {
+    if (refreshTimer) {
+        clearInterval(refreshTimer);
+    }
+
+    refreshTimer = setInterval(() => {
+        if (roomCode) {
+            refreshState();
+        }
+    }, 2000);
+}
+
+async function init() {
+    roomCode = getRoomFromURL();
+
+    if (roomCode) {
+        document.getElementById("roomInput").value = roomCode;
+        await joinRoomByCode(roomCode);
+    }
 
     startAutoRefresh();
-
-    await checkInviteLink();
-
 }
 
-initialize();
-
+init();
 </script>
 
 </body>
