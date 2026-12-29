@@ -24,8 +24,14 @@ BOT_USERNAME = "Domin_osbot"
 
 rooms = {}
 
-# الاتجاهات المسموحة
 DIRECTIONS = {"U", "D", "L", "R"}
+
+# حجم الميدان المنطقي
+BOARD_WIDTH = 25
+BOARD_HEIGHT = 15
+
+CENTER_X = 12
+CENTER_Y = 7
 
 
 def error(message, status=400):
@@ -35,9 +41,9 @@ def error(message, status=400):
     )
 
 
-# =========================
+# =====================================
 # التحقق من Telegram
-# =========================
+# =====================================
 
 def verify_telegram(request):
 
@@ -120,9 +126,9 @@ async def get_body(request):
         return {}
 
 
-# =========================
+# =====================================
 # الغرف
-# =========================
+# =====================================
 
 def new_code():
 
@@ -172,9 +178,9 @@ def hand_points(player):
     )
 
 
-# =========================
-# توزيع وخلط الأحجار
-# =========================
+# =====================================
+# إنشاء مجموعة الدومينو
+# =====================================
 
 def create_domino_set():
 
@@ -185,14 +191,133 @@ def create_domino_set():
     ]
 
 
+# =====================================
+# مسار الأحجار
+# =====================================
+
+def create_route(side):
+
+    route = []
+
+    # المسار الأيمن:
+    # نزول ثم التفاف يمين ثم صعود
+    if side == "R":
+
+        # النزول
+        for y in range(9, 14, 2):
+
+            route.append({
+                "x": CENTER_X,
+                "y": y,
+                "orientation": "V",
+                "direction": "D"
+            })
+
+        # الالتفاف إلى اليمين
+        for x in range(14, 19, 2):
+
+            route.append({
+                "x": x,
+                "y": 13,
+                "orientation": "H",
+                "direction": "R"
+            })
+
+        # الصعود
+        for y in range(11, 3, -2):
+
+            route.append({
+                "x": 18,
+                "y": y,
+                "orientation": "V",
+                "direction": "U"
+            })
+
+        # الالتفاف التالي إلى اليسار
+        for x in range(16, 9, -2):
+
+            route.append({
+                "x": x,
+                "y": 3,
+                "orientation": "H",
+                "direction": "L"
+            })
+
+    # المسار الأيسر:
+    # صعود ثم التفاف يسار ثم نزول
+    elif side == "L":
+
+        # الصعود
+        for y in range(5, 0, -2):
+
+            route.append({
+                "x": CENTER_X,
+                "y": y,
+                "orientation": "V",
+                "direction": "U"
+            })
+
+        # الالتفاف إلى اليسار
+        for x in range(10, 5, -2):
+
+            route.append({
+                "x": x,
+                "y": 1,
+                "orientation": "H",
+                "direction": "L"
+            })
+
+        # النزول
+        for y in range(3, 12, 2):
+
+            route.append({
+                "x": 6,
+                "y": y,
+                "orientation": "V",
+                "direction": "D"
+            })
+
+        # الالتفاف التالي إلى اليمين
+        for x in range(8, 15, 2):
+
+            route.append({
+                "x": x,
+                "y": 11,
+                "orientation": "H",
+                "direction": "R"
+            })
+
+    return route
+
+
+def get_layout_position(room, side):
+
+    layout = room["board_layout"]
+
+    used = sum(
+        1
+        for item in layout
+        if item.get("side") == side
+    )
+
+    route = create_route(side)
+
+    if used >= len(route):
+        return None
+
+    return route[used]
+
+
+# =====================================
+# توزيع الأحجار
+# =====================================
+
 def deal(room, first=False, starter=0):
 
     number = len(room["players"])
 
-    # إنشاء مجموعة جديدة وخلطها بالكامل
     tiles = create_domino_set()
 
-    # في لعبة ثلاثة لاعبين نستبعد حجر 0-0
     if number == 3:
         tiles.remove([0, 0])
 
@@ -200,7 +325,6 @@ def deal(room, first=False, starter=0):
 
     count = 9 if number == 3 else 7
 
-    # توزيع الأحجار
     for player in room["players"]:
 
         player["hand"] = [
@@ -208,18 +332,18 @@ def deal(room, first=False, starter=0):
             for _ in range(count)
         ]
 
-    # الأحجار المتبقية للسحب
     room["boneyard"] = tiles
 
-    # تنظيف ميدان الجولة السابقة
     room["board"] = []
 
-    # بيانات مسار الأحجار
     room["board_layout"] = []
 
     room["passes"] = 0
+
     room["round_over"] = False
+
     room["results"] = []
+
     room["message"] = ""
 
     room["first_round"] = first
@@ -228,7 +352,6 @@ def deal(room, first=False, starter=0):
 
     room["deadline"] = time.time() + 30
 
-    # الجولة الأولى تبدأ بالدبل 6
     if first:
 
         for index, player in enumerate(room["players"]):
@@ -239,9 +362,9 @@ def deal(room, first=False, starter=0):
                 break
 
 
-# =========================
+# =====================================
 # أطراف السلسلة
-# =========================
+# =====================================
 
 def get_endpoints(room):
 
@@ -250,10 +373,7 @@ def get_endpoints(room):
     if not board:
         return None, None
 
-    left = board[0][0]
-    right = board[-1][1]
-
-    return left, right
+    return board[0][0], board[-1][1]
 
 
 def get_valid_sides(room, tile):
@@ -276,9 +396,9 @@ def get_valid_sides(room, tile):
     return sides
 
 
-# =========================
+# =====================================
 # إنهاء الجولة
-# =========================
+# =====================================
 
 def end_round(room, winner_index, blocked=False):
 
@@ -292,7 +412,6 @@ def end_round(room, winner_index, blocked=False):
 
     if number == 4:
 
-        # حساب نقاط الفريق المنافس
         points = sum(
             hand_points(player)
             for player in room["players"]
@@ -345,15 +464,11 @@ def end_round(room, winner_index, blocked=False):
         winners = [winner_index]
 
         if winner["score"] >= 100:
-
             room["match_winner"] = winner["name"]
 
-    # تسجيل الفوز بالجولة
     for index in winners:
-
         room["players"][index]["rounds"] += 1
 
-    # حفظ النتائج
     room["results"] = []
 
     for index, player in enumerate(room["players"]):
@@ -387,9 +502,9 @@ def end_round(room, winner_index, blocked=False):
     )
 
 
-# =========================
+# =====================================
 # انتقال الدور
-# =========================
+# =====================================
 
 def advance(room):
 
@@ -400,48 +515,48 @@ def advance(room):
     room["deadline"] = time.time() + 30
 
 
-# =========================
-# وضع حجر الدومينو
-# =========================
+# =====================================
+# وضع الحجر
+# =====================================
 
-def play_tile(room, index, tile, side, direction):
+def play_tile(room, index, tile, side):
 
     player = room["players"][index]
 
     if tile not in player["hand"]:
         return "الحجر ليس في يدك"
 
-    if direction not in DIRECTIONS:
-        return "اتجاه اللعب غير صالح"
-
     board = room["board"]
 
-    # الحجر الأول
     if not board:
 
         if room["first_round"] and tile != [6, 6]:
-
             return "الجولة الأولى تبدأ بحجر 6-6"
 
         player["hand"].remove(tile)
 
         room["board"] = [tile[:]]
 
-        # حجر البداية أفقي وفي مركز الميدان
         room["board_layout"] = [{
             "side": "CENTER",
+            "x": CENTER_X,
+            "y": CENTER_Y,
             "direction": "H",
             "orientation": "H",
             "tile": tile[:]
         }]
 
-    # اللعب في الطرف الأيسر
     elif side == "L":
 
         end = board[0][0]
 
         if end not in tile:
             return "الحجر لا يناسب الطرف الأيسر"
+
+        position = get_layout_position(room, "L")
+
+        if position is None:
+            return "وصل مسار الأحجار إلى نهايته"
 
         player["hand"].remove(tile)
 
@@ -453,28 +568,35 @@ def play_tile(room, index, tile, side, direction):
 
         placed_tile = [other, end]
 
-        room["board"].insert(
-            0,
-            placed_tile
-        )
+        room["board"].insert(0, placed_tile)
 
-        room["board_layout"].insert(
-            0,
-            {
-                "side": "L",
-                "direction": direction,
-                "orientation": direction,
-                "tile": placed_tile[:]
-            }
-        )
+        room["board_layout"].append({
 
-    # اللعب في الطرف الأيمن
+            "side": "L",
+
+            "x": position["x"],
+
+            "y": position["y"],
+
+            "direction": position["direction"],
+
+            "orientation": position["orientation"],
+
+            "tile": placed_tile[:]
+
+        })
+
     elif side == "R":
 
         end = board[-1][1]
 
         if end not in tile:
             return "الحجر لا يناسب الطرف الأيمن"
+
+        position = get_layout_position(room, "R")
+
+        if position is None:
+            return "وصل مسار الأحجار إلى نهايته"
 
         player["hand"].remove(tile)
 
@@ -486,18 +608,23 @@ def play_tile(room, index, tile, side, direction):
 
         placed_tile = [end, other]
 
-        room["board"].append(
-            placed_tile
-        )
+        room["board"].append(placed_tile)
 
-        room["board_layout"].append(
-            {
-                "side": "R",
-                "direction": direction,
-                "orientation": direction,
-                "tile": placed_tile[:]
-            }
-        )
+        room["board_layout"].append({
+
+            "side": "R",
+
+            "x": position["x"],
+
+            "y": position["y"],
+
+            "direction": position["direction"],
+
+            "orientation": position["orientation"],
+
+            "tile": placed_tile[:]
+
+        })
 
     else:
 
@@ -505,7 +632,6 @@ def play_tile(room, index, tile, side, direction):
 
     room["passes"] = 0
 
-    # إذا انتهت أحجار اللاعب تنتهي الجولة
     if not player["hand"]:
 
         end_round(room, index)
@@ -517,9 +643,9 @@ def play_tile(room, index, tile, side, direction):
     return None
 
 
-# =========================
+# =====================================
 # السحب والتمرير
-# =========================
+# =====================================
 
 def draw_or_pass(room, index):
 
@@ -582,9 +708,9 @@ def draw_or_pass(room, index):
             advance(room)
 
 
-# =========================
+# =====================================
 # انتهاء الوقت
-# =========================
+# =====================================
 
 def check_timeout(room):
 
@@ -600,17 +726,14 @@ def check_timeout(room):
     index = room["turn"]
 
     if len(room["players"]) == 4:
-
         advance(room)
-
     else:
-
         draw_or_pass(room, index)
 
 
-# =========================
+# =====================================
 # الصفحة الرئيسية
-# =========================
+# =====================================
 
 @app.get("/")
 @app.get("/game")
@@ -626,13 +749,12 @@ def home():
         )
 
     with open(path, encoding="utf-8") as file:
-
         return HTMLResponse(file.read())
 
 
-# =========================
+# =====================================
 # إنشاء غرفة
-# =========================
+# =====================================
 
 @app.post("/api/create")
 async def create(request: Request):
@@ -689,9 +811,9 @@ async def create(request: Request):
     }
 
 
-# =========================
-# الانضمام إلى غرفة
-# =========================
+# =====================================
+# الانضمام
+# =====================================
 
 @app.post("/api/join")
 async def join(request: Request):
@@ -710,11 +832,7 @@ async def join(request: Request):
     room = rooms.get(code)
 
     if not room:
-
-        return error(
-            "الغرفة غير موجودة أو انتهت صلاحيتها",
-            404
-        )
+        return error("الغرفة غير موجودة أو انتهت صلاحيتها", 404)
 
     if any(
         p["id"] == user["id"]
@@ -742,9 +860,9 @@ async def join(request: Request):
     }
 
 
-# =========================
+# =====================================
 # بدء المباراة
-# =========================
+# =====================================
 
 @app.post("/api/start")
 async def start(request: Request):
@@ -766,11 +884,7 @@ async def start(request: Request):
         return error("الغرفة غير موجودة", 404)
 
     if room["host"] != user["id"]:
-
-        return error(
-            "صاحب الغرفة فقط يستطيع البدء",
-            403
-        )
+        return error("صاحب الغرفة فقط يستطيع البدء", 403)
 
     if room["started"]:
         return error("اللعبة بدأت بالفعل")
@@ -798,9 +912,9 @@ async def start(request: Request):
     return {"ok": True}
 
 
-# =========================
+# =====================================
 # الجولة التالية
-# =========================
+# =====================================
 
 @app.post("/api/next")
 async def next_round(request: Request):
@@ -822,17 +936,12 @@ async def next_round(request: Request):
         return error("الغرفة غير موجودة", 404)
 
     if room["host"] != user["id"]:
-
-        return error(
-            "صاحب الغرفة فقط يستطيع الانتقال للجولة التالية",
-            403
-        )
+        return error("صاحب الغرفة فقط يستطيع الانتقال للجولة التالية", 403)
 
     if room["round_over"] and not room["match_winner"]:
 
         room["round"] += 1
 
-        # إنشاء مجموعة جديدة وخلطها وتوزيعها
         deal(
             room,
             first=False,
@@ -842,9 +951,9 @@ async def next_round(request: Request):
     return {"ok": True}
 
 
-# =========================
+# =====================================
 # إعادة المباراة
-# =========================
+# =====================================
 
 @app.post("/api/restart")
 async def restart(request: Request):
@@ -866,11 +975,7 @@ async def restart(request: Request):
         return error("الغرفة غير موجودة", 404)
 
     if room["host"] != user["id"]:
-
-        return error(
-            "صاحب الغرفة فقط يستطيع الإعادة",
-            403
-        )
+        return error("صاحب الغرفة فقط يستطيع الإعادة", 403)
 
     if room["match_winner"]:
 
@@ -890,9 +995,9 @@ async def restart(request: Request):
     return {"ok": True}
 
 
-# =========================
+# =====================================
 # لعب حجر
-# =========================
+# =====================================
 
 @app.post("/api/play")
 async def api_play(request: Request):
@@ -949,48 +1054,38 @@ async def api_play(request: Request):
 
         return error("الحجر غير صالح")
 
-    if any(
-        x < 0 or x > 6
-        for x in tile
-    ):
-
+    if any(x < 0 or x > 6 for x in tile):
         return error("أرقام الحجر غير صالحة")
 
     side = str(
         data.get("side", "R")
     ).upper()
 
-    direction = str(
-        data.get("direction", "R")
-    ).upper()
-
     if side not in ("L", "R"):
         return error("طرف اللعب غير صالح")
-
-    if direction not in DIRECTIONS:
-        return error("اتجاه اللعب غير صالح")
 
     message = play_tile(
         room,
         index,
         tile,
-        side,
-        direction
+        side
     )
 
     if message:
         return error(message)
 
+    left, right = get_endpoints(room)
+
     return {
         "ok": True,
-        "left": get_endpoints(room)[0],
-        "right": get_endpoints(room)[1]
+        "left": left,
+        "right": right
     }
 
 
-# =========================
+# =====================================
 # سحب حجر
-# =========================
+# =====================================
 
 @app.post("/api/draw")
 async def api_draw(request: Request):
@@ -1033,9 +1128,9 @@ async def api_draw(request: Request):
     return {"ok": True}
 
 
-# =========================
+# =====================================
 # حالة اللعبة
-# =========================
+# =====================================
 
 @app.get("/api/state")
 def state(request: Request, room: str):
@@ -1050,10 +1145,7 @@ def state(request: Request, room: str):
     game = rooms.get(code)
 
     if not game:
-        return error(
-            "الغرفة غير موجودة أو انتهت صلاحيتها",
-            404
-        )
+        return error("الغرفة غير موجودة أو انتهت صلاحيتها", 404)
 
     check_timeout(game)
 
@@ -1067,21 +1159,19 @@ def state(request: Request, room: str):
     )
 
     if my_index < 0:
-        return error(
-            "لم تنضم إلى هذه الغرفة بعد",
-            403
-        )
+        return error("لم تنضم إلى هذه الغرفة بعد", 403)
 
     left, right = get_endpoints(game)
 
     current_hand = game["players"][my_index]["hand"]
 
-    # تحديد الجهات المنطقية المتاحة لكل حجر
     legal_moves = []
 
-    for tile in current_hand:
+    for index, tile in enumerate(current_hand):
 
         legal_moves.append({
+
+            "index": index,
 
             "tile": list(tile),
 
@@ -1123,17 +1213,18 @@ def state(request: Request, room: str):
 
         "board": game["board"],
 
-        # بيانات اتجاهات الأحجار
         "board_layout": game["board_layout"],
 
         "legal_moves": legal_moves,
 
-        "available_directions": [
-            "U",
-            "D",
-            "L",
-            "R"
-        ],
+        "board_width": BOARD_WIDTH,
+
+        "board_height": BOARD_HEIGHT,
+
+        "center": {
+            "x": CENTER_X,
+            "y": CENTER_Y
+        },
 
         "boneyard": len(game["boneyard"]),
 
@@ -1178,9 +1269,9 @@ def state(request: Request, room: str):
     }
 
 
-# =========================
+# =====================================
 # استقبال رسائل Telegram
-# =========================
+# =====================================
 
 @app.post("/webhook")
 async def webhook(request: Request):
@@ -1276,9 +1367,9 @@ async def webhook(request: Request):
     return {"ok": True}
 
 
-# =========================
+# =====================================
 # إعداد Webhook
-# =========================
+# =====================================
 
 @app.on_event("startup")
 def setup():
