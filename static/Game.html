@@ -1,14 +1,19 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
-<title>دومينو</title>
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<title>لعبة الدومينو</title>
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <style>
+
 * {
     box-sizing: border-box;
     -webkit-tap-highlight-color: transparent;
@@ -53,7 +58,7 @@ button:disabled {
 
 .page {
     padding: 12px;
-    max-width: 700px;
+    max-width: 800px;
     margin: auto;
 }
 
@@ -130,10 +135,6 @@ input {
     align-items: center;
 }
 
-.player.active {
-    border: 2px solid #f5ce65;
-}
-
 .player-name {
     font-weight: bold;
 }
@@ -148,13 +149,13 @@ input {
     border: 7px solid #704321;
     border-radius: 20px;
     padding: 10px;
-    min-height: 430px;
+    min-height: 420px;
     position: relative;
     box-shadow: inset 0 0 20px #092d1d;
 }
 
 .seat {
-    min-height: 55px;
+    min-height: 45px;
     text-align: center;
     padding: 5px;
 }
@@ -182,24 +183,28 @@ input {
 }
 
 .board-area {
-    height: 215px;
+    height: 245px;
+    width: 100%;
     overflow: auto;
     direction: ltr;
-    background: rgba(0,0,0,.12);
+    background: rgba(0,0,0,.15);
     border-radius: 12px;
-    padding: 12px;
-    display: flex;
-    align-items: center;
+    position: relative;
+    touch-action: pan-x pan-y;
+    overscroll-behavior: contain;
 }
 
 .board {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
+    position: relative;
     min-width: 100%;
-    flex-wrap: wrap;
+    min-height: 100%;
     direction: ltr;
+}
+
+.board-tile {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    z-index: 2;
 }
 
 .domino {
@@ -295,6 +300,7 @@ input {
     padding: 10px;
     color: #ffe39b;
     font-size: 14px;
+    min-height: 25px;
 }
 
 .side-choice {
@@ -313,7 +319,15 @@ input {
     font-size: 12px;
 }
 
+.board-hint {
+    text-align: center;
+    font-size: 11px;
+    color: #d4e9d9;
+    padding: 5px;
+}
+
 @media(max-width: 380px) {
+
     .domino {
         width: 57px;
         height: 31px;
@@ -322,8 +336,15 @@ input {
     #gameArea {
         padding: 6px;
     }
+
+    .board-area {
+        height: 220px;
+    }
+
 }
+
 </style>
+
 </head>
 
 <body>
@@ -339,7 +360,7 @@ input {
 
     <section id="homeScreen" class="panel">
 
-        <div class="title">🎲 مرحباً بك في الدومينو</div>
+        <div class="title">مرحباً بك في الدومينو</div>
 
         <button class="primary full" onclick="createRoom()">
             إنشاء غرفة جديدة
@@ -401,8 +422,14 @@ input {
                 ⏱ 10
             </div>
 
-            <div class="board-area">
+            <div class="board-area" id="boardArea">
+
                 <div class="board" id="board"></div>
+
+            </div>
+
+            <div class="board-hint">
+                يمكنك تحريك الميدان يميناً ويساراً
             </div>
 
             <div class="seat" id="sideSeats"></div>
@@ -421,11 +448,13 @@ input {
 
             <div class="side-choice hidden" id="sideChoice">
 
-                <button class="secondary" onclick="playSelected( L )">
+                <button class="secondary"
+                    onclick="playSelected('L')">
                     الطرف الأيسر
                 </button>
 
-                <button class="secondary" onclick="playSelected( R )">
+                <button class="secondary"
+                    onclick="playSelected('R')">
                     الطرف الأيمن
                 </button>
 
@@ -458,17 +487,31 @@ input {
 
         <div id="resultMessage" class="status"></div>
 
-        <button class="primary full" onclick="nextRound()">
+        <button
+            id="nextRoundButton"
+            class="primary full"
+            onclick="nextRound()"
+        >
             الجولة التالية
+        </button>
+
+        <button
+            id="restartButton"
+            class="secondary full hidden"
+            onclick="restartGame()"
+        >
+            إعادة المباراة
         </button>
 
     </section>
 
 </div>
+
+
 <script>
 
 // =====================================
-// إعداد Telegram والاتصال بالخادم
+// إعداد Telegram
 // =====================================
 
 const tg = window.Telegram.WebApp;
@@ -477,66 +520,113 @@ tg.ready();
 tg.expand();
 
 let currentRoom = "";
+
 let gameState = null;
+
 let selectedTile = null;
+
 let selectedIndex = -1;
+
 let pollTimer = null;
+
 let timerInterval = null;
+
+let lastStateMessage = "";
+
+let refreshing = false;
 
 const API = "";
 
+
+// =====================================
+// الاتصال بالخادم
+// =====================================
+
 function telegramHeaders() {
+
     return {
+
         "Content-Type": "application/json",
+
         "X-Telegram-Init-Data": tg.initData || ""
+
     };
+
 }
+
 
 async function apiGet(url) {
 
     const response = await fetch(API + url, {
+
         method: "GET",
+
         headers: telegramHeaders()
+
     });
 
     const data = await response.json();
 
     if (!response.ok) {
-        throw new Error(data.detail || data.message || "حدث خطأ في الاتصال");
+
+        throw new Error(
+            data.detail ||
+            data.message ||
+            "حدث خطأ في الاتصال"
+        );
+
     }
 
     return data;
+
 }
+
 
 async function apiPost(url, body = {}) {
 
     const response = await fetch(API + url, {
+
         method: "POST",
+
         headers: telegramHeaders(),
+
         body: JSON.stringify(body)
+
     });
 
     const data = await response.json();
 
     if (!response.ok) {
-        throw new Error(data.detail || data.message || "حدث خطأ في العملية");
+
+        throw new Error(
+            data.detail ||
+            data.message ||
+            "حدث خطأ في العملية"
+        );
+
     }
 
     return data;
+
 }
 
 
 // =====================================
-// أدوات عرض الصفحات
+// عرض الصفحات
 // =====================================
 
 function showScreen(id) {
 
     [
+
         "homeScreen",
+
         "lobbyScreen",
+
         "gameScreen",
+
         "resultScreen"
+
     ].forEach(screen => {
 
         document.getElementById(screen)
@@ -546,16 +636,44 @@ function showScreen(id) {
 
     document.getElementById(id)
         .classList.remove("hidden");
+
 }
+
 
 function setMessage(id, message) {
 
-    document.getElementById(id).textContent = message;
+    document.getElementById(id).textContent =
+        message || "";
+
 }
+
 
 function getErrorMessage(error) {
 
-    return error.message || "حدث خطأ غير متوقع";
+    return error.message ||
+        "حدث خطأ غير متوقع";
+
+}
+
+
+// =====================================
+// حماية النصوص
+// =====================================
+
+function escapeHTML(value) {
+
+    return String(value || "")
+
+        .replace(/&/g, "&amp;")
+
+        .replace(/</g, "&lt;")
+
+        .replace(/>/g, "&gt;")
+
+        .replace(/"/g, "&quot;")
+
+        .replace(/'/g, "&#039;");
+
 }
 
 
@@ -567,14 +685,24 @@ async function createRoom() {
 
     try {
 
-        setMessage("homeMessage", "جارٍ إنشاء الغرفة...");
+        setMessage(
+            "homeMessage",
+            "جارٍ إنشاء الغرفة..."
+        );
 
-        const data = await apiPost("/api/create", {});
+        const data = await apiPost(
+            "/api/create",
+            {}
+        );
 
         currentRoom = data.room || data.code;
 
         if (!currentRoom) {
-            throw new Error("لم يصل رمز الغرفة من الخادم");
+
+            throw new Error(
+                "لم يصل رمز الغرفة من الخادم"
+            );
+
         }
 
         await refreshGame();
@@ -587,6 +715,7 @@ async function createRoom() {
         );
 
     }
+
 }
 
 
@@ -596,8 +725,9 @@ async function createRoom() {
 
 async function joinRoom() {
 
-    const code = document.getElementById("roomInput")
-        .value.trim().toUpperCase();
+    const code = document.getElementById(
+        "roomInput"
+    ).value.trim().toUpperCase();
 
     if (!code) {
 
@@ -607,15 +737,22 @@ async function joinRoom() {
         );
 
         return;
+
     }
 
     try {
 
-        setMessage("homeMessage", "جارٍ الانضمام...");
+        setMessage(
+            "homeMessage",
+            "جارٍ الانضمام..."
+        );
 
-        await apiPost("/api/join", {
-            room: code
-        });
+        await apiPost(
+            "/api/join",
+            {
+                room: code
+            }
+        );
 
         currentRoom = code;
 
@@ -629,6 +766,7 @@ async function joinRoom() {
         );
 
     }
+
 }
 
 
@@ -638,7 +776,9 @@ async function joinRoom() {
 
 async function refreshGame() {
 
-    if (!currentRoom) return;
+    if (!currentRoom || refreshing) return;
+
+    refreshing = true;
 
     try {
 
@@ -658,7 +798,12 @@ async function refreshGame() {
             getErrorMessage(error)
         );
 
+    } finally {
+
+        refreshing = false;
+
     }
+
 }
 
 
@@ -670,9 +815,12 @@ async function startGame() {
 
     try {
 
-        await apiPost("/api/start", {
-            room: currentRoom
-        });
+        await apiPost(
+            "/api/start",
+            {
+                room: currentRoom
+            }
+        );
 
         await refreshGame();
 
@@ -684,6 +832,7 @@ async function startGame() {
         );
 
     }
+
 }
 
 
@@ -695,9 +844,12 @@ async function nextRound() {
 
     try {
 
-        await apiPost("/api/next", {
-            room: currentRoom
-        });
+        await apiPost(
+            "/api/next",
+            {
+                room: currentRoom
+            }
+        );
 
         await refreshGame();
 
@@ -709,6 +861,7 @@ async function nextRound() {
         );
 
     }
+
 }
 
 
@@ -720,9 +873,12 @@ async function restartGame() {
 
     try {
 
-        await apiPost("/api/restart", {
-            room: currentRoom
-        });
+        await apiPost(
+            "/api/restart",
+            {
+                room: currentRoom
+            }
+        );
 
         await refreshGame();
 
@@ -734,6 +890,7 @@ async function restartGame() {
         );
 
     }
+
 }
 
 
@@ -757,14 +914,17 @@ function inviteFriend() {
         "https://t.me/share/url?url=" +
         encodeURIComponent(inviteUrl) +
         "&text=" +
-        encodeURIComponent("🎲 تعال العب معي دومينو!");
+        encodeURIComponent(
+            "🎲 تعال العب معي دومينو!"
+        );
 
     tg.openTelegramLink(shareUrl);
+
 }
 
 
 // =====================================
-// رسم نقاط حجر الدومينو
+// أنماط نقاط الدومينو
 // =====================================
 
 const pipPatterns = {
@@ -785,59 +945,79 @@ const pipPatterns = {
 
 };
 
+
+// =====================================
+// رسم نصف الحجر
+// =====================================
+
 function createHalf(number) {
 
     const half = document.createElement("div");
 
     half.className = "half";
 
-    const positions = pipPatterns[number] || [];
+    const positions =
+        pipPatterns[Number(number)] || [];
 
     for (let i = 0; i < 9; i++) {
 
-        const cell = document.createElement("div");
+        const cell =
+            document.createElement("div");
 
         if (positions.includes(i)) {
 
-            const pip = document.createElement("span");
+            const pip =
+                document.createElement("span");
 
             pip.className = "pip";
 
             cell.appendChild(pip);
+
         }
 
         half.appendChild(cell);
+
     }
 
     return half;
+
 }
 
 
+// =====================================
+// رسم حجر كامل
+// =====================================
+
 function createDomino(tile, vertical = false) {
 
-    const domino = document.createElement("div");
+    const domino =
+        document.createElement("div");
 
     domino.className = "domino";
 
     if (vertical) {
+
         domino.classList.add("vertical");
+
     }
 
     domino.appendChild(
-        createHalf(Number(tile[0]))
+        createHalf(tile[0])
     );
 
-    const divider = document.createElement("div");
+    const divider =
+        document.createElement("div");
 
     divider.className = "divider";
 
     domino.appendChild(divider);
 
     domino.appendChild(
-        createHalf(Number(tile[1]))
+        createHalf(tile[1])
     );
 
     return domino;
+
 }
 
 
@@ -847,42 +1027,70 @@ function createDomino(tile, vertical = false) {
 
 function renderLobby() {
 
-    document.getElementById("roomCode")
-        .textContent = currentRoom;
+    document.getElementById(
+        "roomCode"
+    ).textContent = currentRoom;
 
     const container =
-        document.getElementById("lobbyPlayers");
+        document.getElementById(
+            "lobbyPlayers"
+        );
 
     container.innerHTML = "";
 
-    gameState.players.forEach((player, index) => {
+    gameState.players.forEach(
+        (player, index) => {
 
-        const item = document.createElement("div");
+            const item =
+                document.createElement("div");
 
-        item.className = "player";
+            item.className = "player";
 
-        item.innerHTML = `
-            <div>
-                <div class="player-name">
-                    ${escapeHTML(player.name)}
-                    ${index === 0 ? " 👑" : ""}
-                </div>
-                <div class="player-info">
-                    ${player.count} أحجار
-                </div>
-            </div>
+            const name =
+                document.createElement("div");
 
-            <div class="player-info">
-                ${player.me ? "أنت" : "لاعب"}
-            </div>
-        `;
+            name.className = "player-name";
 
-        container.appendChild(item);
+            name.textContent =
+                player.name +
+                (index === 0 ? " 👑" : "");
 
-    });
+            const info =
+                document.createElement("div");
+
+            info.className = "player-info";
+
+            info.textContent =
+                player.count + " أحجار";
+
+            const right =
+                document.createElement("div");
+
+            right.className = "player-info";
+
+            right.textContent =
+                player.me ? "أنت" : "لاعب";
+
+            const left =
+                document.createElement("div");
+
+            left.appendChild(name);
+
+            left.appendChild(info);
+
+            item.appendChild(left);
+
+            item.appendChild(right);
+
+            container.appendChild(item);
+
+        }
+    );
 
     const startButton =
-        document.getElementById("startButton");
+        document.getElementById(
+            "startButton"
+        );
 
     if (gameState.host) {
 
@@ -906,33 +1114,21 @@ function renderLobby() {
 
 
 // =====================================
-// حماية أسماء اللاعبين عند العرض
-// =====================================
-
-function escapeHTML(value) {
-
-    return String(value || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/ /g, "&#039;");
-}
-
-
-// =====================================
-// عرض اللاعبين حول الميدان
+// عرض مقاعد اللاعبين
 // =====================================
 
 function renderSeats() {
 
     const players = gameState.players;
 
-    const top = document.getElementById("topSeat");
+    const top =
+        document.getElementById("topSeat");
 
-    const bottom = document.getElementById("bottomSeat");
+    const bottom =
+        document.getElementById("bottomSeat");
 
-    const sides = document.getElementById("sideSeats");
+    const sides =
+        document.getElementById("sideSeats");
 
     top.innerHTML = "";
 
@@ -942,26 +1138,41 @@ function renderSeats() {
 
     players.forEach(player => {
 
-        const seat = document.createElement("div");
+        const seat =
+            document.createElement("div");
 
         seat.className = "seat";
 
         if (player.turn) {
+
             seat.classList.add("turn");
+
         }
 
-        seat.innerHTML = `
-            <div class="seat-name">
-                ${escapeHTML(player.name)}
-                ${player.me ? "(أنت)" : ""}
-                ${player.turn ? " 🟡" : ""}
-            </div>
+        const name =
+            document.createElement("div");
 
-            <div class="seat-count">
-                الأحجار: ${player.count}
-                | النقاط: ${player.score}
-            </div>
-        `;
+        name.className = "seat-name";
+
+        name.textContent =
+            player.name +
+            (player.me ? " (أنت)" : "") +
+            (player.turn ? " 🟡" : "");
+
+        const count =
+            document.createElement("div");
+
+        count.className = "seat-count";
+
+        count.textContent =
+            "الأحجار: " +
+            player.count +
+            " | نقاط الفريق: " +
+            player.score;
+
+        seat.appendChild(name);
+
+        seat.appendChild(count);
 
         if (player.seat === "top") {
 
@@ -983,7 +1194,7 @@ function renderSeats() {
 
 
 // =====================================
-// عرض أحجار اللاعبين
+// عرض أحجار اللاعب
 // =====================================
 
 function renderHand() {
@@ -993,36 +1204,45 @@ function renderHand() {
 
     container.innerHTML = "";
 
-    gameState.hand.forEach((tile, index) => {
+    gameState.hand.forEach(
+        (tile, index) => {
 
-        const domino = createDomino(tile);
+            const domino =
+                createDomino(tile);
 
-        if (selectedIndex === index) {
-            domino.classList.add("selected");
-        }
+            if (selectedIndex === index) {
 
-        domino.draggable = true;
+                domino.classList.add("selected");
 
-        domino.addEventListener("click", () => {
+            }
 
-            selectTile(index);
+            domino.draggable = true;
 
-        });
-
-        domino.addEventListener("dragstart", event => {
-
-            selectTile(index);
-
-            event.dataTransfer.setData(
-                "text/plain",
-                String(index)
+            domino.addEventListener(
+                "click",
+                () => {
+                    selectTile(index);
+                }
             );
 
-        });
+            domino.addEventListener(
+                "dragstart",
+                event => {
 
-        container.appendChild(domino);
+                    event.dataTransfer.setData(
+                        "text/plain",
+                        String(index)
+                    );
 
-    });
+                    selectTile(index);
+
+                }
+            );
+
+            container.appendChild(domino);
+
+        }
+    );
 
 }
 
@@ -1041,6 +1261,7 @@ function selectTile(index) {
         );
 
         return;
+
     }
 
     selectedIndex = index;
@@ -1049,11 +1270,16 @@ function selectTile(index) {
 
     renderHand();
 
-    const move = gameState.legal_moves.find(
-        item => item.index === index
-    );
+    const move =
+        gameState.legal_moves.find(
+            item => item.index === index
+        );
 
-    if (!move || !move.sides || move.sides.length === 0) {
+    if (!move || !move.sides.length) {
+
+        document.getElementById(
+            "sideChoice"
+        ).classList.add("hidden");
 
         setMessage(
             "gameMessage",
@@ -1061,6 +1287,7 @@ function selectTile(index) {
         );
 
         return;
+
     }
 
     if (move.sides.length === 1) {
@@ -1069,8 +1296,9 @@ function selectTile(index) {
 
     } else {
 
-        document.getElementById("sideChoice")
-            .classList.remove("hidden");
+        document.getElementById(
+            "sideChoice"
+        ).classList.remove("hidden");
 
         setMessage(
             "gameMessage",
@@ -1088,30 +1316,43 @@ function selectTile(index) {
 
 async function playSelected(side) {
 
-    if (!selectedTile || selectedIndex < 0) return;
+    if (
+        !selectedTile ||
+        selectedIndex < 0
+    ) return;
 
     try {
 
-        await apiPost("/api/play", {
+        await apiPost(
+            "/api/play",
+            {
 
-            room: currentRoom,
+                room: currentRoom,
 
-            tile: selectedTile,
+                tile: selectedTile,
 
-            side: side
+                side: side
 
-        });
+            }
+        );
 
         selectedTile = null;
 
         selectedIndex = -1;
 
-        document.getElementById("sideChoice")
-            .classList.add("hidden");
+        document.getElementById(
+            "sideChoice"
+        ).classList.add("hidden");
 
         await refreshGame();
 
-        tg.HapticFeedback.impactOccurred("medium");
+        if (tg.HapticFeedback) {
+
+            tg.HapticFeedback.impactOccurred(
+                "medium"
+            );
+
+        }
 
     } catch (error) {
 
@@ -1126,7 +1367,7 @@ async function playSelected(side) {
 
 
 // =====================================
-// سحب حجر
+// السحب
 // =====================================
 
 async function drawTile() {
@@ -1139,13 +1380,17 @@ async function drawTile() {
         );
 
         return;
+
     }
 
     try {
 
-        await apiPost("/api/draw", {
-            room: currentRoom
-        });
+        await apiPost(
+            "/api/draw",
+            {
+                room: currentRoom
+            }
+        );
 
         await refreshGame();
 
@@ -1162,43 +1407,208 @@ async function drawTile() {
 
 
 // =====================================
-// عرض الميدان
+// رسم ميدان الدومينو بالإحداثيات
 // =====================================
 
 function renderBoard() {
 
-    const board = document.getElementById("board");
+    const board =
+        document.getElementById("board");
+
+    const area =
+        document.getElementById("boardArea");
 
     board.innerHTML = "";
 
-    const tiles = gameState.board || [];
+    const tiles =
+        gameState.board || [];
 
-    tiles.forEach(tile => {
+    const layouts =
+        gameState.board_layout || [];
 
-        let values = tile;
+    if (!tiles.length) {
 
-        if (!Array.isArray(tile)) {
+        board.style.width = "100%";
 
-            values = tile.tile || [
-                tile.a,
-                tile.b
-            ];
+        board.style.height = "100%";
+
+        return;
+
+    }
+
+    const positions = [];
+
+    tiles.forEach((tile, index) => {
+
+        const item = layouts[index];
+
+        if (item) {
+
+            positions.push({
+
+                tile: tile,
+
+                x: Number(item.x || 0),
+
+                y: Number(item.y || 0),
+
+                vertical: Boolean(item.vertical)
+
+            });
+
+        } else {
+
+            positions.push({
+
+                tile: tile,
+
+                x: index * 74,
+
+                y: 100,
+
+                vertical: false
+
+            });
 
         }
 
-        if (!values || values.length !== 2) return;
+    });
 
-        const domino = createDomino(values);
+    const padding = 100;
 
-        board.appendChild(domino);
+    const minX = Math.min(
+        ...positions.map(p => p.x)
+    );
+
+    const maxX = Math.max(
+        ...positions.map(p => p.x)
+    );
+
+    const minY = Math.min(
+        ...positions.map(p => p.y)
+    );
+
+    const maxY = Math.max(
+        ...positions.map(p => p.y)
+    );
+
+    const width = Math.max(
+        area.clientWidth,
+        maxX - minX + padding * 2 + 70
+    );
+
+    const height = Math.max(
+        area.clientHeight,
+        maxY - minY + padding * 2 + 70
+    );
+
+    board.style.width = width + "px";
+
+    board.style.height = height + "px";
+
+    positions.forEach((item, index) => {
+
+        const domino =
+            createDomino(
+                item.tile,
+                item.vertical
+            );
+
+        const wrapper =
+            document.createElement("div");
+
+        wrapper.className = "board-tile";
+
+        wrapper.style.left =
+            (item.x - minX + padding) + "px";
+
+        wrapper.style.top =
+            (item.y - minY + padding) + "px";
+
+        wrapper.appendChild(domino);
+
+        board.appendChild(wrapper);
 
     });
+
+    // وضع العرض قرب منتصف الميدان
+    if (tiles.length === 1) {
+
+        area.scrollLeft = Math.max(
+            0,
+            (width - area.clientWidth) / 2
+        );
+
+        area.scrollTop = Math.max(
+            0,
+            (height - area.clientHeight) / 2
+        );
+
+    }
 
 }
 
 
 // =====================================
-// تحديث الوقت
+// السحب والإفلات على الميدان
+// =====================================
+
+const boardArea =
+    document.getElementById("boardArea");
+
+boardArea.addEventListener(
+    "dragover",
+    event => {
+
+        event.preventDefault();
+
+    }
+);
+
+boardArea.addEventListener(
+    "drop",
+    event => {
+
+        event.preventDefault();
+
+        if (!gameState || !gameState.my_turn) {
+            return;
+        }
+
+        const index = Number(
+            event.dataTransfer.getData(
+                "text/plain"
+            )
+        );
+
+        if (
+            Number.isNaN(index) ||
+            !gameState.hand[index]
+        ) {
+            return;
+        }
+
+        selectedIndex = index;
+
+        selectedTile = gameState.hand[index];
+
+        const rect =
+            boardArea.getBoundingClientRect();
+
+        const middle =
+            rect.left + rect.width / 2;
+
+        const side =
+            event.clientX < middle ? "L" : "R";
+
+        playSelected(side);
+
+    }
+);
+
+
+// =====================================
+// عرض المؤقت
 // =====================================
 
 function renderTimer() {
@@ -1209,26 +1619,62 @@ function renderTimer() {
         0
     );
 
-    document.getElementById("timer")
-        .textContent = "⏱ " + seconds;
+    document.getElementById(
+        "timer"
+    ).textContent = "⏱ " + seconds;
 
 }
 
 
 // =====================================
-// عرض نتيجة الجولة
+// عرض النتيجة
 // =====================================
 
 function renderResult() {
 
-    const message =
-        gameState.message ||
-        "انتهت الجولة";
-
     setMessage(
         "resultMessage",
-        message
+        gameState.message || "انتهت الجولة"
     );
+
+    const nextButton =
+        document.getElementById(
+            "nextRoundButton"
+        );
+
+    const restartButton =
+        document.getElementById(
+            "restartButton"
+        );
+
+    if (gameState.match_winner !== null) {
+
+        nextButton.classList.add("hidden");
+
+        if (gameState.host) {
+
+            restartButton.classList.remove(
+                "hidden"
+            );
+
+        } else {
+
+            restartButton.classList.add(
+                "hidden"
+            );
+
+        }
+
+    } else {
+
+        restartButton.classList.add("hidden");
+
+        nextButton.classList.toggle(
+            "hidden",
+            !gameState.host
+        );
+
+    }
 
     showScreen("resultScreen");
 
@@ -1236,7 +1682,7 @@ function renderResult() {
 
 
 // =====================================
-// عرض حالة اللعبة كاملة
+// عرض اللعبة
 // =====================================
 
 function renderGame() {
@@ -1250,6 +1696,7 @@ function renderGame() {
         renderLobby();
 
         return;
+
     }
 
     if (gameState.round_over) {
@@ -1257,6 +1704,7 @@ function renderGame() {
         renderResult();
 
         return;
+
     }
 
     showScreen("gameScreen");
@@ -1269,8 +1717,9 @@ function renderGame() {
 
     renderTimer();
 
-    document.getElementById("sideChoice")
-        .classList.add("hidden");
+    document.getElementById(
+        "sideChoice"
+    ).classList.add("hidden");
 
     if (gameState.my_turn) {
 
@@ -1283,6 +1732,7 @@ function renderGame() {
 
         setMessage(
             "gameMessage",
+            gameState.message ||
             "انتظر دور اللاعب الآخر"
         );
 
@@ -1298,38 +1748,54 @@ function renderGame() {
 function startAutoRefresh() {
 
     if (pollTimer) {
+
         clearInterval(pollTimer);
+
     }
 
     if (timerInterval) {
+
         clearInterval(timerInterval);
+
     }
 
-    pollTimer = setInterval(() => {
+    pollTimer = setInterval(
+        () => {
 
-        if (currentRoom) {
-            refreshGame();
-        }
+            if (currentRoom) {
 
-    }, 2000);
+                refreshGame();
 
-    timerInterval = setInterval(() => {
-
-        if (
-            gameState &&
-            gameState.started &&
-            !gameState.round_over
-        ) {
-
-            if (gameState.seconds_left > 0) {
-                gameState.seconds_left--;
             }
 
-            renderTimer();
+        },
+        2000
+    );
 
-        }
+    timerInterval = setInterval(
+        () => {
 
-    }, 1000);
+            if (
+                gameState &&
+                gameState.started &&
+                !gameState.round_over
+            ) {
+
+                if (
+                    gameState.seconds_left > 0
+                ) {
+
+                    gameState.seconds_left--;
+
+                }
+
+                renderTimer();
+
+            }
+
+        },
+        1000
+    );
 
 }
 
@@ -1340,13 +1806,17 @@ function startAutoRefresh() {
 
 async function checkInviteLink() {
 
-    const params = new URLSearchParams(
-        window.location.search
-    );
+    const params =
+        new URLSearchParams(
+            window.location.search
+        );
 
     let code = params.get("room");
 
-    if (!code && tg.initDataUnsafe) {
+    if (
+        !code &&
+        tg.initDataUnsafe
+    ) {
 
         code =
             tg.initDataUnsafe.start_param || "";
@@ -1359,9 +1829,12 @@ async function checkInviteLink() {
 
     try {
 
-        await apiPost("/api/join", {
-            room: code
-        });
+        await apiPost(
+            "/api/join",
+            {
+                room: code
+            }
+        );
 
         currentRoom = code;
 
@@ -1380,7 +1853,7 @@ async function checkInviteLink() {
 
 
 // =====================================
-// تشغيل الصفحة
+// تشغيل اللعبة
 // =====================================
 
 async function initialize() {
