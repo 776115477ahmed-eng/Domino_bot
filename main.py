@@ -964,29 +964,7 @@ async def telegram_webhook(request: Request):
     chat = message.get("chat", {})
     chat_id = chat.get("id")
 
-    if not chat_id:
-        return {"ok": True}
-
-    text = message.get("text", "")
-
     if text == "/start" or text.startswith("/start "):
-        keyboard = {
-            "inline_keyboard": [[
-                {
-                    "text": "🎲 العب الدومينو",
-                    "web_app": {
-                        "url": DOMAIN
-                    }
-                }
-            ]]
-        }
-
-        telegram_send_message(
-            chat_id,
-            "مرحباً بك في لعبة الدومينو! 🎲\nاضغط الزر لفتح اللعبة.",
-            keyboard
-        )
-
     else:
         telegram_send_message(
             chat_id,
